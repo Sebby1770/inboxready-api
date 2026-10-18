@@ -199,8 +199,11 @@ def test_require_api_key_without_configured_keys(monkeypatch) -> None:
     monkeypatch.setenv("INBOXREADY_REQUIRE_API_KEY", "true")
     get_settings.cache_clear()
 
+    # Self-serve accounts mean keys always exist, so an anonymous caller is
+    # simply unauthenticated rather than the deployment being unavailable.
     response = client.get("/v1/providers")
-    assert response.status_code == 503
+    assert response.status_code == 401
+    assert "API key is required" in response.json()["detail"]
 
 
 def test_rate_limit_returns_429(monkeypatch) -> None:

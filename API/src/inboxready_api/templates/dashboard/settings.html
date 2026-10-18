@@ -1,0 +1,85 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker">Account</p>
+      <h1>Settings</h1>
+      <p>{{ account.email }} · member since {{ account.created_at|when }}</p>
+    </div>
+    {% if is_admin %}<a class="button button-secondary" href="/dashboard/admin">Operator overview</a>{% endif %}
+  </header>
+
+  {% if settings_error %}<p class="notice notice-danger" role="alert">{{ settings_error }}</p>{% endif %}
+
+  <div class="two-col">
+    <section class="card" aria-labelledby="profile-heading">
+      <h2 id="profile-heading">Profile &amp; notifications</h2>
+      <form class="form-stack" method="post" action="/dashboard/settings/profile">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Name
+          <input type="text" name="name" maxlength="120" value="{{ account.name }}" autocomplete="name">
+        </label>
+        <label class="check-row">
+          <input type="checkbox" name="alert_emails" value="1" {% if account.alert_emails_enabled %}checked{% endif %}>
+          <span>Send me alert emails (you can also turn alerts off per domain)</span>
+        </label>
+        <div><button class="button" type="submit">Save</button></div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="password-heading">
+      <h2 id="password-heading">Change password</h2>
+      <form class="form-stack" method="post" action="/dashboard/settings/password">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Current password
+          <input type="password" name="current" autocomplete="current-password" required>
+        </label>
+        <label>New password
+          <input type="password" name="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <label>Confirm new password
+          <input type="password" name="confirm" autocomplete="new-password" minlength="10" required>
+        </label>
+        <div><button class="button" type="submit">Change password</button></div>
+      </form>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="activity-heading">
+    <h2 id="activity-heading">Recent account activity</h2>
+    {% if events %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th scope="col">When</th><th scope="col">Event</th></tr></thead>
+          <tbody>
+            {% for e in events %}
+              <tr><td class="small muted">{{ e.created_at|when }}</td><td>{{ e.kind }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="data-heading">
+    <h2 id="data-heading">Your data</h2>
+    <p class="card-sub">Download everything we store about your account as JSON.</p>
+    <a class="button button-secondary" href="/dashboard/settings/export.json">Export my data</a>
+  </section>
+
+  <section class="card card-danger" aria-labelledby="delete-heading">
+    <h2 id="delete-heading">Delete account</h2>
+    <p class="card-sub">Permanently deletes your account, monitored domains, history, alerts, DMARC analyses and API keys. This cannot be undone.</p>
+    <form class="form-stack" method="post" action="/dashboard/settings/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <label>Type DELETE to confirm
+        <input type="text" name="confirm_text" required autocomplete="off">
+      </label>
+      <div><button class="button button-danger" type="submit">Delete my account</button></div>
+    </form>
+  </section>
+{% endblock %}

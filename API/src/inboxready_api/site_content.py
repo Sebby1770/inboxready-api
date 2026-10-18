@@ -85,47 +85,11 @@ FLOW_STEPS = [
     },
 ]
 
-PRICING_TIERS = [
-    {
-        "name": "Starter",
-        "price": "$49",
-        "period": "/month",
-        "description": "For early-stage SaaS products that want a domain audit in onboarding fast.",
-        "features": [
-            "2,500 audits each month",
-            "Live audit API and provider fingerprints",
-            "Email support and shared rate limits",
-        ],
-        "cta": "Start With Starter",
-        "featured": False,
-    },
-    {
-        "name": "Growth",
-        "price": "$149",
-        "period": "/month",
-        "description": "For products with steady domain volume and a support team that needs clean outputs.",
-        "features": [
-            "15,000 audits each month",
-            "Batch jobs and webhook-ready roadmap",
-            "Priority support and higher limits",
-        ],
-        "cta": "Choose Growth",
-        "featured": True,
-    },
-    {
-        "name": "Pro",
-        "price": "$399",
-        "period": "/month",
-        "description": "For agencies, platforms, and MSPs auditing many domains across customers.",
-        "features": [
-            "75,000 audits each month",
-            "Team usage visibility and SLA lane",
-            "Lower overage pricing for heavy volume",
-        ],
-        "cta": "Talk To Sales",
-        "featured": False,
-    },
-]
+# Pricing lives in the plan catalogue (inboxready_api.saas.plans) so the
+# pricing page, the quota checks, and Stripe can never disagree.
+from inboxready_api.saas.plans import plan_cards as _plan_cards  # noqa: E402
+
+PRICING_TIERS = _plan_cards()
 
 FAQS = [
     {

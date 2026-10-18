@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="auth-shell">
+    <div class="auth-card">
+      {% include "account/_notice.html" %}
+      <p class="dash-kicker">Free forever · no card required</p>
+      <h1>Know the moment your email setup breaks</h1>
+      <p class="lead">
+        Create an account to monitor SPF, DKIM, DMARC and MX for the domains you send from,
+        read your DMARC reports, and get API keys.
+      </p>
+
+      {% if not signup_enabled %}
+        <p class="form-error">Sign-ups are paused right now. <a class="prose-link" href="/contact">Contact us</a> and we will set you up.</p>
+      {% else %}
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack" method="post" action="/signup" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>
+            Work email
+            <input type="email" name="email" autocomplete="email" required maxlength="254" value="{{ form.email or '' }}">
+          </label>
+          <label>
+            Your name <span class="hint">(optional)</span>
+            <input type="text" name="name" autocomplete="name" maxlength="120" value="{{ form.name or '' }}">
+          </label>
+          <label>
+            Password
+            <input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="256">
+            <span class="hint">At least 10 characters. A passphrase works well.</span>
+          </label>
+
+          <fieldset class="field-label" style="border:0;padding:0;margin:0">
+            <legend style="margin-bottom:0.35rem">Plan</legend>
+            <div class="plan-picker">
+              {% for key, plan in plans.items() %}
+                <label class="plan-option">
+                  <input type="radio" name="plan" value="{{ key }}" {% if key == selected_plan %}checked{% endif %}>
+                  <strong>{{ plan.name }} · {{ plan.price_label }}{% if plan.paid %}/mo{% endif %}</strong>
+                  <span>{{ plan.domains }} domains · {{ plan.cadence_label|lower }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <span class="hint">Paid plans go to secure Stripe checkout after sign-up. You can start on Free and upgrade any time.</span>
+          </fieldset>
+
+          <label class="honeypot" aria-hidden="true">
+            Website
+            <input type="text" name="website" tabindex="-1" autocomplete="off">
+          </label>
+          <label class="check-row">
+            <input type="checkbox" name="accept_terms" value="1" required>
+            <span>I agree to the <a class="prose-link" href="/terms" target="_blank" rel="noopener">terms</a> and <a class="prose-link" href="/privacy" target="_blank" rel="noopener">privacy policy</a>.</span>
+          </label>
+          <button class="button button-large full-width" type="submit" data-cta="signup-submit">Create account</button>
+        </form>
+      {% endif %}
+      <p class="auth-footer">Already have an account? <a href="/login">Sign in</a>.</p>
+    </div>
+
+    <aside class="auth-aside">
+      <h2>What you get on the free plan</h2>
+      <ul class="card-points">
+        {% for feature in plans['free'].features() %}
+          <li>{{ feature }}</li>
+        {% endfor %}
+      </ul>
+      <h2 style="margin-top:2rem">Why it matters</h2>
+      <p>
+        Gmail, Yahoo and Outlook.com now require authenticated mail from bulk senders. A single
+        edited DNS record can silently send your invoices, password resets and newsletters to spam.
+        InboxReady re-checks your records on a schedule and tells you what changed and how to fix it.
+      </p>
+    </aside>
+  </section>
+{% endblock %}

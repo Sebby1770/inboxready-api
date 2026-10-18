@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="auth-shell">
+    <div class="auth-card">
+      <h1>{{ heading }}</h1>
+      <p class="lead">{{ message }}</p>
+      {% if action %}
+        <a class="button" href="{{ action[1] }}">{{ action[0] }}</a>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

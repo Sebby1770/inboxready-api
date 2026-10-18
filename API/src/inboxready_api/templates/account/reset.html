@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="auth-shell">
+    <div class="auth-card">
+      <h1>Choose a new password</h1>
+      <p class="lead">Every other signed-in device will be signed out.</p>
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <form class="form-stack" method="post" action="/reset-password">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <label>
+          New password
+          <input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="256">
+          <span class="hint">At least 10 characters.</span>
+        </label>
+        <label>
+          Confirm new password
+          <input type="password" name="confirm" autocomplete="new-password" required minlength="10" maxlength="256">
+        </label>
+        <button class="button button-large full-width" type="submit">Save password</button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

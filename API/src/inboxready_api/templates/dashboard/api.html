@@ -1,0 +1,87 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker">Developers</p>
+      <h1>API keys</h1>
+      <p>Audit domains from your own product. Every call is metered against your plan.</p>
+    </div>
+    <div class="dash-actions"><a class="button button-secondary" href="/docs">API reference</a></div>
+  </header>
+
+  {% if new_key %}
+    <div class="key-reveal" role="status">
+      <strong>Copy your new key now — it will not be shown again.</strong>
+      <code>{{ new_key }}</code>
+      <span class="small muted">We store only a hash of it. If you lose it, revoke it and create another.</span>
+    </div>
+  {% endif %}
+
+  <div class="two-col">
+    <section class="card" aria-labelledby="new-key-heading">
+      <h2 id="new-key-heading">Create a key</h2>
+      {% if key_error %}<p class="form-error" role="alert">{{ key_error }}</p>{% endif %}
+      <form class="form-stack" method="post" action="/dashboard/api/keys">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Name
+          <input type="text" name="name" maxlength="80" placeholder="Production onboarding" required>
+        </label>
+        <div><button class="button" type="submit">Create key</button></div>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="api-usage-heading">
+      <h2 id="api-usage-heading">Usage this month</h2>
+      <p class="card-sub">{{ account.plan.api_rate_per_minute }} requests / minute on {{ account.plan.name }}</p>
+      {% include "dashboard/_meters.html" %}
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="keys-heading">
+    <h2 id="keys-heading">Your keys</h2>
+    {% if keys %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col"></th></tr></thead>
+          <tbody>
+            {% for key in keys %}
+              <tr>
+                <td>{{ key.name }}</td>
+                <td class="mono">{{ key.prefix }}…</td>
+                <td class="small muted">{{ key.created_at|when }}</td>
+                <td class="small muted">{{ key.last_used_at|ago }}</td>
+                <td>
+                  {% if key.active %}
+                    <form class="inline-form" method="post" action="/dashboard/api/keys/{{ key.id }}/revoke">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <button class="button button-secondary button-small" type="submit">Revoke</button>
+                    </form>
+                  {% else %}
+                    <span class="muted small">Revoked {{ key.revoked_at|ago }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No keys yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="quickstart-heading">
+    <h2 id="quickstart-heading">Quickstart</h2>
+    <p class="card-sub">Audit a domain:</p>
+    <pre class="code-block">curl -X POST {{ origin }}/v1/audits/email-domain \
+  -H "X-API-Key: ir_live_…" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "example.com"}'</pre>
+    <p class="card-sub" style="margin-top:1rem">Start monitoring a customer's domain (alerts follow your account settings):</p>
+    <pre class="code-block">curl -X POST {{ origin }}/v1/domains \
+  -H "Authorization: Bearer ir_live_…" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "customer.com", "label": "Acme Inc"}'</pre>
+    <p class="small muted" style="margin-top:0.75rem">Over-quota calls return HTTP 402 and consume nothing. Responses carry <span class="mono">X-Quota-Remaining</span> and <span class="mono">RateLimit-*</span> headers.</p>
+  </section>
+{% endblock %}

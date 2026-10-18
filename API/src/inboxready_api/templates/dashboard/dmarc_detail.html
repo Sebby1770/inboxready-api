@@ -1,0 +1,62 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker"><a href="/dashboard/dmarc">DMARC reports</a> / {{ upload.policy_domain }}</p>
+      <h1>{{ "{:,}".format(summary.total_messages or 0) }} messages from {{ summary.source_count or 0 }} sources</h1>
+      <p>{{ (summary.window_start or '')[:10] }} → {{ (summary.window_end or '')[:10] }} · {{ summary.report_count or 0 }} reports from {{ (summary.reporters or [])|join(', ') or 'unknown reporters' }}</p>
+    </div>
+  </header>
+
+  <section class="verdict {{ 'verdict-ready' if readiness.ready else 'verdict-blocked' }}">
+    {% if readiness.ready %}
+      <h2>Ready to move from p={{ readiness.current_policy }} to p={{ readiness.recommended_policy }}</h2>
+    {% else %}
+      <h2>Not ready to leave p={{ readiness.current_policy }} yet</h2>
+    {% endif %}
+    {% if readiness.reasons %}
+      <ul>{% for reason in readiness.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+
+  <div class="stat-row">
+    <div class="stat"><span>Aligned pass</span><strong>{{ summary.pass_rate|pct }}</strong></div>
+    <div class="stat"><span>DKIM aligned</span><strong>{{ summary.dkim_aligned_rate|pct }}</strong></div>
+    <div class="stat"><span>SPF aligned</span><strong>{{ summary.spf_aligned_rate|pct }}</strong></div>
+    <div class="stat stat-fail"><span>Failing messages</span><strong>{{ "{:,}".format(summary.failing_messages or 0) }}</strong></div>
+  </div>
+
+  {% if readiness.recommendations %}
+    <section class="card">
+      <h2>What to do next</h2>
+      <ul class="fix-list">
+        {% for rec in readiness.recommendations %}
+          <li class="sev-{{ rec.severity }}"><strong>{{ rec.message }}</strong>{% if rec.details %}<span>{{ rec.details }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="card" aria-labelledby="sources-heading">
+    <h2 id="sources-heading">Sending sources</h2>
+    <p class="card-sub"><strong>authenticated</strong>: your infrastructure, set up correctly · <strong>forwarded</strong>: passes via DKIM · <strong>spf-only</strong>: breaks when forwarded · <strong>unauthenticated</strong>: not you, or misconfigured.</p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th scope="col">Source IP</th><th scope="col">Messages</th><th scope="col">Pass</th><th scope="col">Class</th><th scope="col">DKIM domains</th><th scope="col">Reported by</th></tr></thead>
+        <tbody>
+          {% for s in (summary.sources or [])[:200] %}
+            <tr>
+              <td class="mono">{{ s.source_ip }}</td>
+              <td>{{ "{:,}".format(s.messages) }}</td>
+              <td>{{ s.pass_rate|pct }}</td>
+              <td><span class="status-pill status-{{ 'pass' if s.classification == 'authenticated' else ('info' if s.classification == 'forwarded' else ('warn' if s.classification == 'spf-only' else 'fail')) }}">{{ s.classification }}</span></td>
+              <td class="small mono">{{ (s.dkim_domains or [])|join(', ') or '—' }}</td>
+              <td class="small muted">{{ (s.reporters or [])|join(', ') }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

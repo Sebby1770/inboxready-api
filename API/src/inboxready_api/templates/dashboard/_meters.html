@@ -1,0 +1,6 @@
+{% for meter in meters %}
+  <div class="meter">
+    <div class="meter-label"><span>{{ meter.label }}</span><span class="muted">{{ "{:,}".format(meter.used) }} / {{ "{:,}".format(meter.limit) }}</span></div>
+    <div class="meter-track"><div class="meter-fill {% if meter.percent >= 85 %}hot{% endif %}" style="width: {{ meter.percent }}%"></div></div>
+  </div>
+{% endfor %}

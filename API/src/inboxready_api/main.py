@@ -43,7 +43,11 @@ from inboxready_api.models import (
     DomainAuditResponse,
     ProviderCatalogResponse,
 )
-from inboxready_api.security import rate_limiter, require_api_access
+from inboxready_api.saas import api as saas_api
+from inboxready_api.saas import routes as saas_routes
+from inboxready_api.saas.db import get_database
+from inboxready_api.saas.monitoring import scheduler
+from inboxready_api.security import meter, rate_limiter, require_api_access
 from inboxready_api.services.batch_audit import audit_domains
 from inboxready_api.services.compare import compare_domains
 from inboxready_api.services.dmarc_reports import (
@@ -84,7 +88,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     )
     audit_cache.configure(max_entries=settings.cache_max_entries)
     rate_limiter.configure(max_buckets=settings.rate_limit_max_buckets)
-    yield
+    get_database().migrate()
+    if settings.monitor_scheduler_enabled and not settings.static_build:
+        scheduler.start()
+    try:
+        yield
+    finally:
+        await scheduler.stop()
 
 
 app = FastAPI(
@@ -105,6 +115,8 @@ app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(RequestIdMiddleware)
 app.include_router(site_router.router)
+app.include_router(saas_routes.router)
+app.include_router(saas_api.router)
 
 
 
@@ -189,6 +201,8 @@ def readyz() -> JSONResponse:
         resolver = dns.resolver.Resolver()
         if not resolver.nameservers:
             raise RuntimeError("DNS resolver has no nameservers")
+        with get_database().read() as conn:
+            conn.execute("SELECT 1").fetchone()
         return JSONResponse(
             status_code=200,
             content={"status": "ready", "version": __version__},
@@ -234,10 +248,12 @@ def _maybe_webhook(result, background_tasks: BackgroundTasks) -> None:
 def create_email_domain_audit(
     body: DomainAuditRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     response: Response,
     format: str = Query(default="json", pattern="^(json|markdown|md|html)$"),
     _auth: str = Depends(require_api_access),
 ):
+    meter(request, 1)
     result, cache_status = _run_cached_audit(body)
     response.headers["X-Cache"] = cache_status
     _record_audit(result, cache_status, background_tasks)
@@ -262,6 +278,7 @@ def create_email_domain_audit(
 @app.get("/v1/audit/{domain}/report.md", response_class=PlainTextResponse)
 def get_markdown_report(
     domain: str,
+    request: Request,
     response: Response,
     selectors: str = Query(default=""),
     expected_providers: str = Query(default=""),
@@ -277,6 +294,7 @@ def get_markdown_report(
         )
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=_validation_errors(exc.errors())) from exc
+    meter(request, 1)
     result, cache_status = _run_cached_audit(audit_request)
     response.headers["X-Cache"] = cache_status
     return PlainTextResponse(
@@ -289,16 +307,20 @@ def get_markdown_report(
 @app.post("/v1/audits/batch", response_model=BatchAuditResponse)
 def create_batch_email_domain_audits(
     body: BatchAuditRequest,
+    request: Request,
     _auth: str = Depends(require_api_access),
 ) -> BatchAuditResponse:
+    meter(request, len(set(body.domains)))
     return audit_domains(body, get_settings())
 
 
 @app.post("/v1/compare", response_model=CompareResponse)
 def create_domain_compare(
     body: CompareRequest,
+    request: Request,
     _auth: str = Depends(require_api_access),
 ) -> CompareResponse:
+    meter(request, len(set(body.domains)))
     return compare_domains(body, get_settings())
 
 
@@ -310,6 +332,7 @@ MAX_REPORT_UPLOAD_BYTES = 32 * 1024 * 1024
 
 @app.post("/v1/dmarc/reports", response_model=DmarcReportResponse)
 async def analyze_dmarc_reports(
+    request: Request,
     files: list[UploadFile] = File(
         ...,
         description="DMARC aggregate report files: XML, .xml.gz, or .zip.",
@@ -332,6 +355,7 @@ async def analyze_dmarc_reports(
             status_code=413,
             detail=f"Too many files. Upload at most {MAX_REPORT_FILES} reports per request.",
         )
+    meter(request, len(files), metric="dmarc_files")
 
     payloads: list[tuple[str, bytes]] = []
     total = 0

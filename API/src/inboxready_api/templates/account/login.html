@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="auth-shell">
+    <div class="auth-card">
+      {% include "account/_notice.html" %}
+      <h1>Sign in</h1>
+      <p class="lead">Welcome back. Your domains have been watched while you were away.</p>
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <form class="form-stack" method="post" action="/login">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        <label>
+          Email
+          <input type="email" name="email" autocomplete="email" required maxlength="254" value="{{ form.email or '' }}">
+        </label>
+        <label>
+          Password
+          <input type="password" name="password" autocomplete="current-password" required maxlength="256">
+        </label>
+        <button class="button button-large full-width" type="submit" data-cta="login-submit">Sign in</button>
+      </form>
+      <p class="auth-footer">
+        <a href="/forgot-password">Forgot your password?</a><br>
+        New here? <a href="/signup">Create a free account</a>.
+      </p>
+    </div>
+    <aside class="auth-aside">
+      <h2>Monitoring that explains itself</h2>
+      <ul class="card-points">
+        <li>Every alert names the record that changed and the fix.</li>
+        <li>Regressions are confirmed with a second lookup before anyone is emailed.</li>
+        <li>DMARC aggregate reports turned into a go / no-go for p=reject.</li>
+      </ul>
+    </aside>
+  </section>
+{% endblock %}

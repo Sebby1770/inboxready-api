@@ -166,6 +166,74 @@ class Settings(BaseSettings):
         ),
     )
 
+    # --- Accounts, billing, monitoring (v1.0) --------------------------------
+    database_path: str = Field(
+        default="var/inboxready.db",
+        description="SQLite database for accounts, monitored domains, and billing state.",
+    )
+    signup_enabled: bool = Field(
+        default=True,
+        description="Allow new self-serve account registration.",
+    )
+    session_max_age_days: int = Field(
+        default=30,
+        ge=1,
+        le=365,
+        description="Lifetime of a signed-in browser session.",
+    )
+    session_cookie_secure: bool | None = Field(
+        default=None,
+        description="Mark the session cookie Secure. Defaults to on in production.",
+    )
+    anonymous_rate_limit_per_minute: int = Field(
+        default=20,
+        ge=0,
+        description="Per-IP audit requests per minute for visitors without an API key (0 disables).",
+    )
+    anonymous_daily_limit: int = Field(
+        default=300,
+        ge=0,
+        description="Per-IP audits per 24 hours for visitors without an API key (0 disables).",
+    )
+    stripe_secret_key: str = Field(default="", description="Stripe secret key (sk_live_… / sk_test_…).")
+    stripe_webhook_secret: str = Field(default="", description="Stripe webhook signing secret (whsec_…).")
+    stripe_price_starter: str = Field(default="", description="Stripe Price ID for the Starter plan.")
+    stripe_price_growth: str = Field(default="", description="Stripe Price ID for the Growth plan.")
+    stripe_price_pro: str = Field(default="", description="Stripe Price ID for the Pro plan.")
+    mail_backend: str = Field(
+        default="console",
+        description="'smtp' to send real email, 'console' to log it, 'memory' for tests.",
+    )
+    mail_from: str = Field(
+        default="InboxReady <alerts@inboxready.dev>",
+        description="From header for account and alert email.",
+    )
+    smtp_host: str = Field(default="", description="SMTP relay host (Postmark, SES, Resend, …).")
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = Field(default="")
+    smtp_password: str = Field(default="")
+    smtp_use_tls: bool = Field(default=True, description="STARTTLS on the SMTP connection.")
+    monitor_scheduler_enabled: bool = Field(
+        default=True,
+        description="Run scheduled domain checks inside the web process.",
+    )
+    monitor_tick_seconds: int = Field(
+        default=60,
+        ge=5,
+        le=3600,
+        description="How often the scheduler looks for domains that are due a check.",
+    )
+    monitor_batch_size: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description="Maximum domains checked per scheduler tick.",
+    )
+    admin_emails: str = Field(
+        default="",
+        description="Comma-separated account emails that may view the operator overview.",
+    )
+
     model_config = SettingsConfigDict(
         env_prefix="INBOXREADY_",
         env_file=".env",
@@ -229,6 +297,29 @@ class Settings(BaseSettings):
     @property
     def analytics_enabled(self) -> bool:
         return bool(self.analytics_ga4_id.strip())
+
+    @property
+    def secure_cookies(self) -> bool:
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        return self.is_production
+
+    @property
+    def billing_enabled(self) -> bool:
+        return bool(self.stripe_secret_key.strip())
+
+    @property
+    def stripe_prices(self) -> dict[str, str]:
+        prices = {
+            "starter": self.stripe_price_starter.strip(),
+            "growth": self.stripe_price_growth.strip(),
+            "pro": self.stripe_price_pro.strip(),
+        }
+        return {plan: price for plan, price in prices.items() if price}
+
+    @property
+    def parsed_admin_emails(self) -> set[str]:
+        return {item.strip().lower() for item in self.admin_emails.split(",") if item.strip()}
 
 
 @lru_cache(maxsize=1)

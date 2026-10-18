@@ -22,6 +22,7 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', path='img/favicon.svg') }}">
     <link rel="sitemap" type="application/xml" href="/sitemap.xml">
     <link rel="stylesheet" href="{{ url_for('static', path='css/site.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
     {% block head_extra %}{% endblock %}
 
     {# Reveal animations must never be able to hide content from a visitor. #}
@@ -102,7 +103,18 @@
             <span class="status-dot"></span>
             Checking API
           </span>
-          <a class="button button-secondary" href="/app" data-cta="header">Open workspace</a>
+          {% if viewer %}
+            <a class="button" href="/dashboard" data-cta="header-dashboard">Dashboard</a>
+            <form class="inline-form" method="post" action="/logout">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="linklike" type="submit">Sign out</button>
+            </form>
+          {% elif accounts_available %}
+            <a class="header-link" href="{{ app_origin }}/login" data-cta="header-login">Log in</a>
+            <a class="button" href="{{ app_origin }}/signup" data-cta="header">Start free</a>
+          {% else %}
+            <a class="button button-secondary" href="/app" data-cta="header">Open workspace</a>
+          {% endif %}
         </div>
       </header>
 

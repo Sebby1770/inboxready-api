@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="auth-shell">
+    <div class="auth-card">
+      {% include "account/_notice.html" %}
+      {% if sent %}
+        <h1>Check your email</h1>
+        <p class="lead">
+          If an account exists for that address, a reset link is on its way. It is valid for one
+          hour. Check your spam folder if it does not arrive within a few minutes.
+        </p>
+        <p class="auth-footer"><a href="/login">Back to sign in</a></p>
+      {% else %}
+        <h1>Reset your password</h1>
+        <p class="lead">Enter the email you signed up with and we will send you a reset link.</p>
+        <form class="form-stack" method="post" action="/forgot-password">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>
+            Email
+            <input type="email" name="email" autocomplete="email" required maxlength="254">
+          </label>
+          <button class="button button-large full-width" type="submit">Send reset link</button>
+        </form>
+        <p class="auth-footer"><a href="/login">Back to sign in</a></p>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

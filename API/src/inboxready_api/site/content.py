@@ -445,11 +445,12 @@ FAQS: tuple[Faq, ...] = (
     ),
     Faq(
         category="Product",
-        question="Is this a full DMARC analytics platform?",
+        question="Does InboxReady watch my domains after the first audit?",
         answer=(
-            "No, and that is deliberate. Aggregate-report processing is a different, heavier "
-            "product. InboxReady answers the question that blocks activation today: is this "
-            "domain configured correctly right now, and if not, what record is missing?"
+            "Yes. Add a domain to your free account and it is re-checked on a schedule — daily "
+            "on Free, down to hourly on Pro. When SPF, DKIM, DMARC, or MX stops passing, the "
+            "change is confirmed with a second lookup and you get an email (and, on Growth and "
+            "Pro, a signed webhook) explaining what broke and the record that fixes it."
         ),
     ),
     Faq(
@@ -465,19 +466,19 @@ FAQS: tuple[Faq, ...] = (
         category="Integration",
         question="Do I need an API key to try it?",
         answer=(
-            "Not locally. Leave INBOXREADY_API_KEYS empty and the instance is open for "
-            "development. In production, set the key list — the X-API-Key header then becomes "
-            "mandatory on every /v1 route and drives per-key rate limiting."
+            "No. The free tools and the workspace run a limited number of audits without a key. "
+            "For production use, create a free account and generate a key under API keys — "
+            "send it as X-API-Key or a Bearer token and usage is metered against your plan."
         ),
     ),
     Faq(
         category="Data",
         question="What do you store about the domains I audit?",
         answer=(
-            "By default, nothing leaves the process. Audit history is in-memory unless you set "
-            "INBOXREADY_HISTORY_PATH, in which case it is written to a file on your own "
-            "instance. There is no third-party analytics on API responses. See the privacy "
-            "policy for the full picture."
+            "One-off audits from the free tools are not tied to anyone. For domains you choose "
+            "to monitor, we keep the check results, score history, alerts, and any DMARC report "
+            "summaries you upload — never the raw report files. You can export everything as "
+            "JSON or delete your account from Settings at any time."
         ),
     ),
     Faq(
@@ -502,9 +503,10 @@ FAQS: tuple[Faq, ...] = (
         category="Pricing",
         question="What happens if I go over my plan's audit volume?",
         answer=(
-            "Nothing breaks mid-month. Overage is billed at the plan's rate rather than being "
-            "hard-stopped, because an audit usually fires at the exact moment a customer is "
-            "trying to activate — a 402 there costs you far more than the overage does."
+            "You are never billed by surprise. Once a monthly API allowance is used up, further "
+            "calls return HTTP 402 with a clear message and the response headers show your "
+            "quota, so you can upgrade from the dashboard or wait for the next month. Domain "
+            "monitoring keeps running either way."
         ),
     ),
 )

@@ -1,0 +1,69 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker">Plan &amp; billing</p>
+      <h1>You are on {{ account.plan.name }}</h1>
+      <p>
+        {% if account.subscription_status %}
+          Subscription {{ account.subscription_status }}{% if account.current_period_end %} · renews or ends {{ account.current_period_end|when }}{% endif %}.
+        {% else %}
+          No paid subscription.
+        {% endif %}
+      </p>
+    </div>
+    {% if account.stripe_customer_id and billing_enabled %}
+      <form class="inline-form" method="post" action="/dashboard/billing/portal">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button-secondary" type="submit">Invoices, card &amp; cancellation</button>
+      </form>
+    {% endif %}
+  </header>
+
+  {% if account.subscription_status == 'past_due' %}
+    <div class="notice notice-danger">Your last payment failed. Update your card in the billing portal to keep your plan.</div>
+  {% endif %}
+  {% if not billing_enabled %}
+    <div class="notice notice-info">Online payments are not switched on for this deployment yet. <a class="prose-link" href="/contact?topic=Pricing+or+plans">Contact us</a> to upgrade.</div>
+  {% endif %}
+
+  <section class="card">
+    <div class="plan-grid">
+      {% for key, plan in plans.items() %}
+        <article class="plan-card {% if key == account.plan.key %}current{% endif %} {% if key == highlight %}highlight{% endif %}">
+          {% if key == account.plan.key %}<span class="current-tag">Current plan</span>{% elif key == highlight %}<span class="current-tag" style="color:var(--accent-deep)">Selected</span>{% endif %}
+          <h3>{{ plan.name }}</h3>
+          <div class="plan-price">{{ plan.price_label }}<span>{% if plan.paid %}/month{% else %} forever{% endif %}</span></div>
+          <ul>
+            {% for feature in plan.features() %}<li>{{ feature }}</li>{% endfor %}
+          </ul>
+          {% if key != account.plan.key and plan.paid %}
+            {% if billing_enabled and key in purchasable %}
+              <form method="post" action="/dashboard/billing/checkout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="plan" value="{{ key }}">
+                <button class="button full-width {% if key != highlight and not plan.featured %}button-secondary{% endif %}" type="submit" data-cta="checkout-{{ key }}">
+                  {% if account.plan.paid %}Switch to {{ plan.name }}{% else %}Upgrade to {{ plan.name }}{% endif %}
+                </button>
+              </form>
+            {% else %}
+              <a class="button button-secondary full-width" href="/contact?topic=Pricing+or+plans">Contact us</a>
+            {% endif %}
+          {% elif key != account.plan.key and not plan.paid and account.plan.paid and account.stripe_customer_id %}
+            <form method="post" action="/dashboard/billing/portal">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="button button-secondary full-width" type="submit">Downgrade via portal</button>
+            </form>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+    <p class="small muted" style="margin-top:1rem">Prices in USD, billed monthly through Stripe. Cancel any time from the billing portal — you keep your plan until the end of the period you paid for.</p>
+  </section>
+
+  <section class="card">
+    <h2>Usage this month</h2>
+    {% include "dashboard/_meters.html" %}
+  </section>
+{% endblock %}

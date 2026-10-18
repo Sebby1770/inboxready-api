@@ -208,9 +208,9 @@ def software_schema(origin: str, version: str) -> dict[str, Any]:
 
 
 def _pricing_tiers() -> list[dict[str, Any]]:
-    from inboxready_api.site_content import PRICING_TIERS
+    from inboxready_api.saas.plans import plan_cards
 
-    return list(PRICING_TIERS)
+    return plan_cards()
 
 
 def breadcrumb_schema(origin: str, page: Page) -> dict[str, Any] | None:

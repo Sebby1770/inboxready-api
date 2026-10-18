@@ -202,13 +202,128 @@ def enforce_rate_limit(
     return decision
 
 
+def _bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
+#: Long-window cap for visitors without an API key, so the free tools on the
+#: site cannot be used as an unmetered API.
+anonymous_daily_limiter = SlidingWindowRateLimiter()
+
+
+def _anonymous_limit(settings: Settings) -> int:
+    limits = [
+        value
+        for value in (settings.rate_limit_per_minute, settings.anonymous_rate_limit_per_minute)
+        if value > 0
+    ]
+    if settings.rate_limit_per_minute <= 0:
+        return 0
+    return min(limits) if limits else 0
+
+
 async def require_api_access(
     request: Request,
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    authorization: str | None = Header(default=None),
 ) -> str:
-    """FastAPI dependency: API key gate + rate limit. Returns bucket key."""
+    """FastAPI dependency: API key gate + rate limit. Returns bucket key.
+
+    Three kinds of caller:
+
+    * **account keys** (``ir_live_…``, from the dashboard) — rate-limited and
+      metered against the account's plan;
+    * **operator keys** from ``INBOXREADY_API_KEYS`` — unmetered;
+    * **anonymous** visitors (the site's free tools) — allowed unless
+      ``INBOXREADY_REQUIRE_API_KEY`` is set, with a tighter per-IP limit and a
+      daily cap.
+    """
+    from inboxready_api.saas import store
+    from inboxready_api.saas.crypto import looks_like_account_key
+
     settings = get_settings()
-    bucket_key = resolve_client_key(request, x_api_key, settings)
-    decision = enforce_rate_limit(bucket_key, settings)
+    request.state.api_account = None
+    raw_key = x_api_key or _bearer(authorization)
+
+    if raw_key and looks_like_account_key(raw_key):
+        resolved = store.resolve_api_key(raw_key)
+        if resolved is None:
+            raise HTTPException(status_code=401, detail="Invalid or revoked API key.")
+        account, _key = resolved
+        request.state.api_account = account
+        bucket_key = f"account:{account.id}"
+        decision = rate_limiter.check(bucket_key, account.plan.api_rate_per_minute)
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Rate limit exceeded for your plan. Try again shortly.",
+                headers=decision.headers(),
+            )
+        request.state.rate_limit_headers = decision.headers()
+        return bucket_key
+
+    if settings.require_api_key and not settings.parsed_api_keys and not raw_key:
+        raise HTTPException(
+            status_code=401,
+            detail="An API key is required. Create one in your dashboard under API keys.",
+        )
+
+    bucket_key = resolve_client_key(request, raw_key, settings)
+    if bucket_key.startswith("ip:"):
+        if settings.anonymous_daily_limit > 0:
+            daily = anonymous_daily_limiter.check(bucket_key, settings.anonymous_daily_limit, 86_400)
+            if not daily.allowed:
+                raise HTTPException(
+                    status_code=429,
+                    detail=(
+                        "Daily limit for anonymous audits reached. Create a free account "
+                        "to keep going."
+                    ),
+                    headers={"Retry-After": str(daily.reset_after)},
+                )
+        decision = rate_limiter.check(bucket_key, _anonymous_limit(settings))
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Rate limit exceeded. Try again later.",
+                headers=decision.headers(),
+            )
+    else:
+        decision = enforce_rate_limit(bucket_key, settings)
     request.state.rate_limit_headers = decision.headers()
     return bucket_key
+
+
+def meter(request: Request, units: int, *, metric: str = "api_audits") -> None:
+    """Charge ``units`` against the calling account's monthly quota, if any.
+
+    Anonymous and operator-key calls are not metered here (they are rate
+    limited instead). Over-quota calls get HTTP 402 and consume nothing.
+    """
+    from inboxready_api.saas import store
+
+    account = getattr(request.state, "api_account", None)
+    if account is None or units <= 0:
+        return
+    plan = account.plan
+    limit = plan.api_audits_per_month if metric == "api_audits" else plan.dmarc_files_per_month
+    try:
+        used = store.consume_quota(account.id, metric, units, limit)
+    except store.PlanLimitError as exc:
+        raise HTTPException(
+            status_code=402,
+            detail=(
+                f"Monthly {metric.replace('_', ' ')} quota reached ({exc.used:,} of {exc.limit:,} "
+                f"on the {plan.name} plan). Upgrade in your dashboard under Billing."
+            ),
+            headers={"X-Quota-Limit": str(exc.limit), "X-Quota-Used": str(exc.used)},
+        ) from exc
+    headers = dict(getattr(request.state, "rate_limit_headers", {}) or {})
+    headers["X-Quota-Limit"] = str(limit)
+    headers["X-Quota-Remaining"] = str(max(0, limit - used))
+    request.state.rate_limit_headers = headers

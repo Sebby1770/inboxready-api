@@ -1,0 +1,211 @@
+{% extends "dashboard/_layout.html" %}
+
+{% set status_words = {'pass': 'Healthy', 'warn': 'Needs attention', 'fail': 'Failing', 'info': 'Info'} %}
+{% set pill_words = {'pass': 'Pass', 'warn': 'Warn', 'fail': 'Fail', 'info': 'Info'} %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker"><a href="/dashboard">Domains</a> / {{ domain.domain }}</p>
+      <h1>{{ domain.display_name }}</h1>
+      <p>Last checked {{ domain.last_checked_at|ago }} · next check {{ domain.next_check_at|ago }}</p>
+    </div>
+    <div class="dash-actions">
+      <form class="inline-form" method="post" action="/dashboard/domains/{{ domain.id }}/check">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button" type="submit" data-cta="check-now">Check now</button>
+      </form>
+      <a class="button button-secondary" href="#settings">Alert settings</a>
+    </div>
+  </header>
+
+  {% if domain.last_error %}
+    <div class="notice notice-warning">The most recent scheduled check could not complete ({{ domain.last_error }}). It will retry automatically.</div>
+  {% endif %}
+
+  {% if result %}
+    <section class="card">
+      <div class="score-hero">
+        <div class="big-score score-{{ result.overall_status }}" aria-label="Score {{ result.score }} out of 100">{{ result.score }}</div>
+        <div>
+          <span class="status-pill status-{{ result.overall_status }}">{{ status_words.get(result.overall_status, result.overall_status) }}</span>
+          <h2 style="margin-top:0.5rem">
+            {% set failing = result.checks.values()|selectattr('status', 'equalto', 'fail')|list %}
+            {% if failing %}{{ failing|length }} check{{ 's' if failing|length != 1 }} failing{% elif result.overall_status == 'warn' %}Working, with room to harden{% else %}Authenticated and in good shape{% endif %}
+          </h2>
+          <p class="muted">
+            {% if result.providers %}
+              Detected: {% for p in result.providers %}{{ p.name }}{{ ", " if not loop.last }}{% endfor %}.
+            {% else %}
+              No sending provider fingerprint detected.
+            {% endif %}
+            Checked {{ result.checked_at|when }}.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <div class="detail-grid">
+      <div>
+        {% if result.recommendations %}
+          <section class="card" aria-labelledby="fixes-heading">
+            <h2 id="fixes-heading">What to fix</h2>
+            <p class="card-sub">Highest impact first. Each item is the change to make in your DNS.</p>
+            <ul class="fix-list">
+              {% for severity in ['high', 'medium', 'low'] %}
+                {% for rec in result.recommendations if rec.severity == severity %}
+                  <li class="sev-{{ rec.severity }}">
+                    <strong>{{ rec.message }}</strong>
+                    {% if rec.details %}<span>{{ rec.details }}</span>{% endif %}
+                  </li>
+                {% endfor %}
+              {% endfor %}
+            </ul>
+          </section>
+        {% endif %}
+
+        <section class="card" aria-labelledby="checks-heading">
+          <h2 id="checks-heading">Every check</h2>
+          <p class="card-sub">What a receiving mail server sees when it looks up {{ domain.domain }}.</p>
+          <div class="check-list">
+            {% for key, label in check_labels.items() if key in result.checks %}
+              {% set check = result.checks[key] %}
+              <article class="check-item">
+                <header>
+                  <h3>{{ label }}</h3>
+                  <span class="status-pill status-{{ check.status }}">{{ pill_words.get(check.status, check.status) }}</span>
+                </header>
+                <p>{{ check.summary }}</p>
+                {% if check.details %}
+                  <details>
+                    <summary>Raw details</summary>
+                    <pre>{{ check.details|tojson(indent=2) }}</pre>
+                  </details>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="card" aria-labelledby="history-heading">
+          <h2 id="history-heading">Score history</h2>
+          {% if chart.dots|length > 1 %}
+            <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Score over the last {{ chart.dots|length }} checks">
+              {% for level in [100, 50, 0] %}
+                {% set y = 12 + (chart.height - 24) * (1 - level / 100) %}
+                <line class="grid-line" x1="0" x2="{{ chart.width }}" y1="{{ y }}" y2="{{ y }}"></line>
+                <text x="2" y="{{ y - 3 }}">{{ level }}</text>
+              {% endfor %}
+              <polyline class="line" points="{{ chart.points }}"></polyline>
+              {% for dot in chart.dots %}
+                <circle class="dot {% if dot.status == 'fail' %}dot-fail{% elif dot.status == 'warn' %}dot-warn{% endif %}" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.5"><title>{{ dot.score }} · {{ dot.at|when }}</title></circle>
+              {% endfor %}
+            </svg>
+          {% else %}
+            <p class="muted">The chart fills in as scheduled checks run.</p>
+          {% endif %}
+          {% if checks %}
+            <div class="table-wrap" style="margin-top:1rem">
+              <table class="data-table">
+                <thead><tr><th scope="col">When</th><th scope="col">Score</th><th scope="col">Trigger</th></tr></thead>
+                <tbody>
+                  {% for c in checks %}
+                    <tr>
+                      <td class="small">{{ c.checked_at|when }}</td>
+                      <td><span class="score-chip score-{{ c.overall_status }}">{{ c.score }}</span></td>
+                      <td class="muted small">{{ c.trigger }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </section>
+
+        <section class="card" aria-labelledby="domain-alerts-heading">
+          <h2 id="domain-alerts-heading">Alerts</h2>
+          {% if alerts %}
+            <ul class="timeline">
+              {% for alert in alerts %}
+                <li>
+                  <span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity }}</span>
+                  <div>
+                    <p>{{ alert.title }}</p>
+                    {% for change in alert.changes %}
+                      <p class="small muted">{{ change.label }}: {{ change.before or 'new' }} → {{ change.after }}</p>
+                    {% endfor %}
+                    <p class="small muted">{{ alert.created_at|when }}</p>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">No changes detected yet.</p>
+          {% endif %}
+        </section>
+
+        <section class="card" aria-labelledby="domain-dmarc-heading">
+          <h2 id="domain-dmarc-heading">DMARC reports</h2>
+          {% if uploads %}
+            <ul class="timeline">
+              {% for u in uploads %}
+                <li>
+                  <span class="sev-badge {{ 'sev-resolved' if u.ready else 'sev-warning' }}">{{ 'ready' if u.ready else 'not yet' }}</span>
+                  <div>
+                    <p><a class="row-link" href="/dashboard/dmarc/{{ u.id }}">{{ "{:,}".format(u.message_count) }} messages · {{ u.pass_rate|pct }} aligned</a></p>
+                    <p class="small muted">{{ u.created_at|when }}</p>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">Upload the aggregate reports Google, Microsoft and Yahoo send to your <span class="mono">rua</span> address to see who sends as {{ domain.domain }}.</p>
+          {% endif %}
+          <a class="button button-secondary button-small" href="/dashboard/dmarc">Upload reports</a>
+        </section>
+      </div>
+    </div>
+  {% else %}
+    <section class="card empty-state">
+      <strong>Waiting for the first check</strong>
+      It runs within a minute. Use <em>Check now</em> to run it immediately.
+    </section>
+  {% endif %}
+
+  <section class="card" id="settings" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Settings &amp; alerts</h2>
+    {% if settings_error %}<p class="form-error" role="alert">{{ settings_error }}</p>{% endif %}
+    <form class="form-stack" method="post" action="/dashboard/domains/{{ domain.id }}/settings">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Label
+        <input type="text" name="label" maxlength="80" value="{{ domain.label }}">
+      </label>
+      <label>DKIM selectors
+        <input type="text" name="selectors" maxlength="300" value="{{ domain.selectors|join(', ') }}" autocapitalize="off" spellcheck="false">
+        <span class="hint">Comma-separated. Leave empty to probe the selectors common providers use.</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" name="alert_email" value="1" {% if domain.alert_email %}checked{% endif %}>
+        <span>Email {{ account.email }} when a check changes</span>
+      </label>
+      <label>Webhook URL {% if not webhook_allowed %}<span class="hint">(Growth and Pro)</span>{% endif %}
+        <input type="url" name="webhook_url" maxlength="500" placeholder="https://hooks.example.com/inboxready" value="{{ domain.webhook_url }}" {% if not webhook_allowed %}disabled{% endif %}>
+        {% if domain.webhook_url %}
+          <span class="hint">Each delivery is signed: verify <span class="mono">X-InboxReady-Signature-256</span> = HMAC-SHA256 of the body with secret <span class="mono">{{ domain.webhook_secret }}</span>.</span>
+        {% endif %}
+      </label>
+      <div><button class="button" type="submit">Save settings</button></div>
+    </form>
+  </section>
+
+  <section class="card card-danger" aria-labelledby="remove-heading">
+    <h2 id="remove-heading">Stop monitoring</h2>
+    <p class="card-sub">Deletes this domain's history, alerts and settings. DMARC uploads stay in your account.</p>
+    <form method="post" action="/dashboard/domains/{{ domain.id }}/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button button-danger button-small" type="submit">Remove {{ domain.domain }}</button>
+    </form>
+  </section>
+{% endblock %}

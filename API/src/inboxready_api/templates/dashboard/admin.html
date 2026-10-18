@@ -1,0 +1,29 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker">Operator</p>
+      <h1>Business overview</h1>
+      <p>List-price MRR from current plan assignments; Stripe is the source of truth for revenue.</p>
+    </div>
+  </header>
+  <div class="stat-row">
+    <div class="stat"><span>Accounts</span><strong>{{ stats.accounts }}</strong></div>
+    <div class="stat"><span>Sign-ups (7 days)</span><strong>{{ stats.signups_7d }}</strong></div>
+    <div class="stat"><span>Monitored domains</span><strong>{{ stats.domains }}</strong></div>
+    <div class="stat stat-pass"><span>List MRR</span><strong>${{ "{:,}".format(stats.mrr) }}</strong></div>
+  </div>
+  <section class="card">
+    <h2>Plan mix</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">Plan</th><th scope="col">Accounts</th></tr></thead>
+      <tbody>
+        {% for key, name in plan_names.items() %}
+          <tr><td>{{ name }}</td><td>{{ stats.plans.get(key, 0) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="small muted" style="margin-top:1rem">Alerts sent in the last 7 days: {{ stats.alerts_7d }}</p>
+  </section>
+{% endblock %}

@@ -67,7 +67,7 @@ class RequestBodyLimitMiddleware:
         path = scope.get("path", "")
         limit = (
             settings.report_upload_body_max_bytes
-            if path == "/v1/dmarc/reports"
+            if path in {"/v1/dmarc/reports", "/dashboard/dmarc"}
             else settings.request_body_max_bytes
         )
         headers = {name.lower(): value for name, value in scope.get("headers", [])}
@@ -204,8 +204,15 @@ _ANALYTICS_SOURCES = {
 }
 
 
-def build_csp(*, analytics_enabled: bool) -> str:
+#: Chrome applies form-action to the redirect that follows a form POST, so the
+#: checkout and billing-portal buttons need Stripe's hosted pages allowed.
+_STRIPE_FORM_TARGETS = ["https://checkout.stripe.com", "https://billing.stripe.com"]
+
+
+def build_csp(*, analytics_enabled: bool, billing_enabled: bool = False) -> str:
     directives = {key: list(value) for key, value in _BASE_CSP.items()}
+    if billing_enabled:
+        directives["form-action"].extend(_STRIPE_FORM_TARGETS)
     if analytics_enabled:
         for key, extra in _ANALYTICS_SOURCES.items():
             directives[key].extend(extra)
@@ -243,6 +250,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if content_type.startswith("text/html") and not is_docs:
             response.headers.setdefault(
                 "Content-Security-Policy",
-                build_csp(analytics_enabled=settings.analytics_enabled),
+                build_csp(
+                    analytics_enabled=settings.analytics_enabled,
+                    billing_enabled=settings.billing_enabled,
+                ),
             )
         return response

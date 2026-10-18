@@ -18,3 +18,9 @@ API/src/*.egg-info/
 
 # Static site build output (published from CI, never committed)
 _site/
+
+# Local SQLite database (accounts, monitored domains)
+API/var/
+*.db
+*.db-wal
+*.db-shm

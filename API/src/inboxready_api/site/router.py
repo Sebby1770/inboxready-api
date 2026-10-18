@@ -18,6 +18,8 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.templating import Jinja2Templates
 
 from inboxready_api import __version__
+from inboxready_api.saas import auth, formatting
+from inboxready_api.saas.plans import plan_cards
 from inboxready_api.services.provider_detection import get_provider_catalog
 from inboxready_api.settings import get_settings
 from inboxready_api.site import content, seo
@@ -34,7 +36,6 @@ from inboxready_api.site.pages import (
 from inboxready_api.site_content import (
     FLOW_STEPS,
     HERO_METRICS,
-    PRICING_TIERS,
     SAMPLE_CURL,
     SAMPLE_JS,
     SIGNAL_STRIPS,
@@ -43,6 +44,7 @@ from inboxready_api.site_content import (
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
+formatting.register(templates.env)
 
 router = APIRouter(include_in_schema=False)
 
@@ -75,6 +77,7 @@ def base_context(request: Request, page: Page) -> dict[str, Any]:
     settings = get_settings()
     origin = seo.site_origin(settings, str(request.base_url))
     trail = breadcrumbs(page)
+    viewer = None if settings.static_build else auth.current_account(request)
 
     return {
         "request": request,
@@ -107,6 +110,12 @@ def base_context(request: Request, page: Page) -> dict[str, Any]:
         "has_reviews": content.has_reviews(),
         "faqs": content.FAQS,
         "case_studies": content.CASE_STUDIES,
+        "viewer": viewer,
+        "csrf_token": "" if settings.static_build else auth.csrf_token_for(request),
+        # On the static mirror, account links point at the live deployment
+        # when one is configured, and are hidden when it is not.
+        "app_origin": settings.api_base_url if settings.static_build else "",
+        "accounts_available": (not settings.static_build) or bool(settings.api_base_url),
     }
 
 
@@ -119,7 +128,7 @@ def _home_context(request: Request) -> dict[str, Any]:
         "signal_strips": SIGNAL_STRIPS,
         "use_cases": USE_CASES,
         "flow_steps": FLOW_STEPS,
-        "pricing_tiers": PRICING_TIERS,
+        "pricing_tiers": plan_cards(),
         "sample_curl": SAMPLE_CURL,
         "sample_js": SAMPLE_JS,
         "featured_faqs": content.FAQS[:5],
@@ -203,7 +212,7 @@ def _dmarc_reports_context(request: Request) -> dict[str, Any]:
 
 
 def _pricing_context(request: Request) -> dict[str, Any]:
-    return {"pricing_tiers": PRICING_TIERS, "featured_faqs": content.FAQS[-3:]}
+    return {"pricing_tiers": plan_cards(), "featured_faqs": content.FAQS[-3:]}
 
 
 def _about_context(request: Request) -> dict[str, Any]:
@@ -330,6 +339,10 @@ def render_page(
     )
     if page.path in _PRIVATE_PAGES or page.noindex:
         response.headers["Cache-Control"] = "no-store"
+    elif context.get("viewer") is not None:
+        # Signed-in pages carry a personalised header (and a CSRF token), so
+        # they must never land in a shared cache.
+        response.headers["Cache-Control"] = "private, no-store"
     else:
         response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=86400"
     return response

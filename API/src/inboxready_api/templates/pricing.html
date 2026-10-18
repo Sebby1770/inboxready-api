@@ -32,7 +32,7 @@
             {% endfor %}
           </ul>
           <a class="button {% if not tier.featured %}button-secondary{% endif %}"
-             href="/contact?topic=Pricing+or+plans" data-cta="plan-{{ tier.name|lower }}">{{ tier.cta }}</a>
+             href="{{ (app_origin ~ tier.href) if accounts_available else '/contact?topic=Pricing+or+plans' }}" data-cta="plan-{{ tier.key }}">{{ tier.cta }}</a>
         </article>
       {% endfor %}
     </div>

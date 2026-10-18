@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="dash-shell">
+    <nav class="dash-nav" aria-label="Dashboard">
+      <a href="/dashboard" {% if section == 'overview' %}aria-current="page"{% endif %}>Domains</a>
+      <a href="/dashboard/dmarc" {% if section == 'dmarc' %}aria-current="page"{% endif %}>DMARC reports</a>
+      <a href="/dashboard/api" {% if section == 'api' %}aria-current="page"{% endif %}>API keys</a>
+      <a href="/dashboard/billing" {% if section == 'billing' %}aria-current="page"{% endif %}>Plan &amp; billing</a>
+      <a href="/dashboard/settings" {% if section == 'settings' %}aria-current="page"{% endif %}>Settings</a>
+      <a href="/tools">Free tools</a>
+      <div class="dash-plan">
+        <strong>{{ account.plan.name }} plan</strong>
+        <p>{{ account.plan.domains }} domains · {{ account.plan.cadence_label|lower }}</p>
+        {% if account.plan.key != 'pro' %}
+          <a class="button button-small" href="/dashboard/billing" data-cta="sidebar-upgrade">Upgrade</a>
+        {% endif %}
+      </div>
+    </nav>
+
+    <div class="dash-main">
+      {% if notice %}
+        <div class="notice notice-{{ notice[0] }}" role="status">{{ notice[1] }}</div>
+      {% endif %}
+      {% if not account.email_verified %}
+        <div class="notice notice-warning">
+          Confirm <strong>{{ account.email }}</strong> to receive alerts — we sent you a link.
+          <form class="inline-form" method="post" action="/verify-email/resend">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="linklike" type="submit">Send it again</button>
+          </form>
+        </div>
+      {% endif %}
+      {% block dash %}{% endblock %}
+    </div>
+  </div>
+{% endblock %}

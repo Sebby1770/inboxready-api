@@ -1,0 +1,113 @@
+{% extends "dashboard/_layout.html" %}
+
+{% block dash %}
+  <header class="dash-head">
+    <div>
+      <p class="dash-kicker">Monitoring</p>
+      <h1>{% if domains %}Your domains{% else %}Add your first domain{% endif %}</h1>
+      <p>Re-checked {{ account.plan.cadence_label|lower }}. You are alerted when anything that affects delivery changes.</p>
+    </div>
+  </header>
+
+  {% if domains %}
+    <div class="stat-row">
+      <div class="stat"><span>Average score</span><strong>{{ average_score if average_score is not none else '—' }}</strong></div>
+      <div class="stat stat-fail"><span>Failing</span><strong>{{ counts.fail }}</strong></div>
+      <div class="stat stat-warn"><span>Needs attention</span><strong>{{ counts.warn }}</strong></div>
+      <div class="stat stat-pass"><span>Healthy</span><strong>{{ counts.pass }}</strong></div>
+    </div>
+  {% endif %}
+
+  <section class="card" aria-labelledby="add-domain-heading">
+    <h2 id="add-domain-heading">Monitor a domain</h2>
+    <p class="card-sub">Use the domain in your From address, for example <span class="mono">yourcompany.com</span>. The first check runs immediately.</p>
+    {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+    {% if at_domain_limit %}
+      <p class="notice notice-info">
+        You are monitoring {{ domains|length }} of {{ account.plan.domains }} domains on the {{ account.plan.name }} plan.
+        <a class="prose-link" href="/dashboard/billing">Upgrade to add more</a>.
+      </p>
+    {% else %}
+      <form class="add-domain" method="post" action="/dashboard/domains">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Domain
+          <input class="field" type="text" name="domain" placeholder="yourcompany.com" required maxlength="253" value="{{ form.domain or '' }}" autocapitalize="off" spellcheck="false">
+        </label>
+        <label>Label <span class="hint">(optional)</span>
+          <input class="field" type="text" name="label" placeholder="Marketing site" maxlength="80" value="{{ form.label or '' }}">
+        </label>
+        <label>DKIM selectors <span class="hint">(optional)</span>
+          <input class="field" type="text" name="selectors" placeholder="google, s1" maxlength="300" value="{{ form.selectors or '' }}" autocapitalize="off" spellcheck="false">
+        </label>
+        <button class="button" type="submit" data-cta="add-domain">Add &amp; check</button>
+      </form>
+    {% endif %}
+  </section>
+
+  {% if domains %}
+    <section class="card" aria-labelledby="domains-heading">
+      <h2 id="domains-heading">Domains</h2>
+      <p class="card-sub">Worst first. Select a domain for the full report, history and fixes.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th scope="col">Domain</th><th scope="col">Score</th><th scope="col">Status</th><th scope="col">Last checked</th><th scope="col">Next check</th></tr>
+          </thead>
+          <tbody>
+            {% for d in domains %}
+              <tr>
+                <td>
+                  <a class="row-link" href="/dashboard/domains/{{ d.id }}">{{ d.display_name }}</a>
+                  {% if d.label %}<div class="muted small mono">{{ d.domain }}</div>{% endif %}
+                  {% if d.last_error %}<div class="small" style="color:var(--warning)">Last check could not complete — retrying</div>{% endif %}
+                </td>
+                <td><span class="score-chip score-{{ d.last_status or 'pending' }}">{{ d.last_score if d.last_score is not none else '—' }}</span></td>
+                <td>
+                  {% if d.last_status %}
+                    <span class="status-pill status-{{ d.last_status }}">{{ {'pass': 'Healthy', 'warn': 'Needs attention', 'fail': 'Failing', 'info': 'Info'}[d.last_status] }}</span>
+                  {% else %}
+                    <span class="status-pill status-pending">Pending</span>
+                  {% endif %}
+                </td>
+                <td class="muted small">{{ d.last_checked_at|ago }}</td>
+                <td class="muted small">{{ d.next_check_at|ago }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% else %}
+    <section class="card empty-state">
+      <strong>Nothing monitored yet</strong>
+      Add a domain above. You will see its score, every failing record, and the exact fix within seconds.
+    </section>
+  {% endif %}
+
+  <div class="two-col">
+    <section class="card" aria-labelledby="alerts-heading">
+      <h2 id="alerts-heading">Recent alerts</h2>
+      {% if alerts %}
+        <ul class="timeline">
+          {% for alert in alerts %}
+            <li>
+              <span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity }}</span>
+              <div>
+                <p><a class="row-link" href="/dashboard/domains/{{ alert.domain_id }}">{{ alert.title }}</a></p>
+                <p class="muted small">{{ alert.created_at|ago }}{% if alert.emailed_at %} · emailed{% endif %}{% if alert.webhook_status %} · webhook {{ alert.webhook_status }}{% endif %}</p>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">No alerts yet. When a record changes you will see it here and in your inbox.</p>
+      {% endif %}
+    </section>
+    <section class="card" aria-labelledby="usage-heading">
+      <h2 id="usage-heading">Usage this month</h2>
+      <p class="card-sub">{{ account.plan.name }} plan</p>
+      {% include "dashboard/_meters.html" %}
+      <p class="small muted">Need more? <a class="prose-link" href="/dashboard/billing">Compare plans</a>.</p>
+    </section>
+  </div>
+{% endblock %}

@@ -387,7 +387,7 @@ default._bimi.example.com.  IN TXT  "v=BIMI1; l=https://.../logo.svg"
             {% endfor %}
           </ul>
           <a class="button {% if not tier.featured %}button-secondary{% endif %}"
-             href="/contact?topic=Pricing+or+plans" data-cta="pricing-{{ tier.name|lower }}">{{ tier.cta }}</a>
+             href="{{ (app_origin ~ tier.href) if accounts_available else '/contact?topic=Pricing+or+plans' }}" data-cta="pricing-{{ tier.key }}">{{ tier.cta }}</a>
         </article>
       {% endfor %}
     </div>
