@@ -2,6 +2,13 @@
 
 All notable product-facing changes to InboxReady are tracked here.
 
+## 1.2.0 - 2026-11-16
+
+- Added a public, clearly fictional sample report at `/reports/example`. Opening it neither queries DNS nor uses audit quota.
+- Added printable, account-private reports with ordered actions, plain-text handoff briefs, per-protocol evidence, and same-domain score/status comparisons. Opening a historical report compares against its preceding snapshot, not the latest one.
+- Linked saved reports directly from successful dashboard audits, dashboard history, and the latest playbook. Existing JSON endpoints are unchanged.
+- Fixed dashboard batch submissions that omitted the CSRF header, simplified live results, and made validation errors readable.
+
 ## 1.1.0 - 2026-11-13
 
 ### Added

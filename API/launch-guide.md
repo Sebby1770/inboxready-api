@@ -1,7 +1,8 @@
 # InboxReady launch guide
 
-Updated November 13, 2026. Release 1.1.0 includes the redesigned website and improved
-signup-to-billing journey. Revenue is not enabled merely by deploying the website.
+Updated November 16, 2026. Release 1.2.0 includes private customer reports, example
+reports and the redesigned signup-to-billing journey. Revenue is not enabled merely
+by deploying the website.
 
 ## Run locally
 
@@ -13,6 +14,10 @@ python -m uvicorn inboxready_api.main:app --reload --app-dir src
 ```
 
 Open http://127.0.0.1:8000. Run `python -m pytest -q` from the same directory.
+
+For a sales demo, open `/reports/example` without running a live check. To test
+private reports, run two dashboard audits of the same domain, open the second
+report and compare it to the first. Share the brief or a PDF, not the private URL.
 
 ## Deploy the current application
 

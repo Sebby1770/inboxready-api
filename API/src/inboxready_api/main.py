@@ -84,6 +84,7 @@ from inboxready_api.models import (
 )
 from inboxready_api.observability import metrics_snapshot, prometheus_metrics, record_request
 from inboxready_api.remediation import build_remediation_plan
+from inboxready_api.reports import example_audit, report_context
 from inboxready_api.security import hash_password, validate_password
 from inboxready_api.site_content import (
     CHANGELOG_ENTRIES,
@@ -608,6 +609,15 @@ def root(request: Request) -> HTMLResponse:
     )
 
 
+@app.get("/reports/example", response_class=HTMLResponse)
+def example_report(request: Request) -> HTMLResponse:
+    return render_page(
+        request, name="report.html", page_title="Example readiness report",
+        page_description="Explore a fictional domain report with DNS evidence, changes and next steps.",
+        extra_context=report_context(example_audit(), example_audit(baseline=True), sample=True),
+    )
+
+
 @app.get("/app", response_class=HTMLResponse)
 def workspace(request: Request) -> HTMLResponse:
     return render_page(
@@ -777,7 +787,7 @@ def dashboard(request: Request, plan: str | None = None) -> HTMLResponse | Redir
 
 
 @app.post("/dashboard/audit", response_model=DomainAuditResponse)
-def dashboard_audit(request: DomainAuditRequest, http_request: Request) -> DomainAuditResponse:
+def dashboard_audit(request: DomainAuditRequest, http_request: Request, response: Response) -> DomainAuditResponse:
     account = require_session_account(http_request)
     require_csrf_token(http_request)
     context = AuthContext(account=account, api_key=None)
@@ -787,7 +797,8 @@ def dashboard_audit(request: DomainAuditRequest, http_request: Request) -> Domai
         raise usage_http_error(exc) from exc
 
     result = audit_domain(request, get_settings())
-    storage().log_audit(account_id=account.id, api_key_id=None, audit=result)
+    audit_id = storage().log_audit(account_id=account.id, api_key_id=None, audit=result)
+    response.headers["X-InboxReady-Report"] = f"/dashboard/audit-history/{audit_id}/report"
     return result
 
 
@@ -1061,6 +1072,7 @@ def terms_page(request: Request) -> HTMLResponse:
 
 SITEMAP_PATHS = [
     ("/", "1.0"),
+    ("/reports/example", "0.8"),
     ("/app", "0.9"),
     ("/docs", "0.7"),
     ("/ops", "0.5"),
@@ -1130,6 +1142,26 @@ def dashboard_audit_history_detail(
     if detail is None:
         raise HTTPException(status_code=404, detail="Audit log not found.")
     return detail
+
+
+@app.get("/dashboard/audit-history/{audit_id}/report", response_class=HTMLResponse, response_model=None)
+def saved_report(request: Request, audit_id: uuid.UUID) -> HTMLResponse | RedirectResponse:
+    account = current_account_from_session(request)
+    if account is None:
+        return redirect_to_login(f"/dashboard/audit-history/{audit_id}/report")
+    store = storage()
+    detail = store.audit_detail(account, audit_id=str(audit_id))
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Audit log not found.")
+    previous = store.previous_domain_audit(account, audit_id=detail.id)
+    response = render_page(
+        request, name="report.html", page_title="Saved readiness report",
+        page_description="Private domain readiness snapshot and action list.",
+        extra_context={**report_context(detail.audit, previous, sample=False), "audit_id": detail.id},
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @app.get("/dashboard/audit-history/{audit_id}/playbook.json", response_model=None)

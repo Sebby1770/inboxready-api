@@ -104,8 +104,8 @@ function renderAuditPlaybook(audit) {
     .join("");
 
   const tasks = audit.recommendations.length
-    ? audit.recommendations
-        .slice(0, 4)
+    ? [...audit.recommendations]
+        .sort((a, b) => ["high", "medium", "low"].indexOf(a.severity) - ["high", "medium", "low"].indexOf(b.severity))
         .map((item) => {
           const owner = TASK_OWNER_BY_CODE[item.code] || "DNS or deliverability owner";
           const effort = TASK_EFFORT_BY_SEVERITY[item.severity] || "30-60 min";
@@ -209,7 +209,7 @@ function renderBatchEmptyState(target) {
   `;
 }
 
-function renderAudit(target, audit) {
+function renderAudit(target, audit, reportPath) {
   const providers = audit.providers.length
     ? audit.providers
         .map(
@@ -228,8 +228,9 @@ function renderAudit(target, audit) {
         );
       }
       if (check.details?.policy) {
+        const policy = check.details.policy;
         detailBits.push(
-          `<div><strong>Policy:</strong> ${escapeHtml(check.details.policy)}</div>`,
+          `<div><strong>Policy:</strong> ${escapeHtml(typeof policy === "string" ? policy : (policy.mode || "Published"))}</div>`,
         );
       }
       if (check.details?.records?.length) {
@@ -247,17 +248,6 @@ function renderAudit(target, audit) {
       `;
     })
     .join("");
-
-  const recommendations = audit.recommendations.length
-    ? audit.recommendations
-        .map(
-          (item) =>
-            `<li><strong>${escapeHtml(item.severity)}</strong> · ${escapeHtml(item.message)}${
-              item.details ? ` <span>${escapeHtml(item.details)}</span>` : ""
-            }</li>`,
-        )
-        .join("")
-    : "<li>No urgent remediation items. This domain is in a good place.</li>";
 
   const references = audit.references.length
     ? `<ul>${audit.references
@@ -286,6 +276,8 @@ function renderAudit(target, audit) {
         </div>
       </div>
 
+      ${/^\/dashboard\/audit-history\/[0-9a-f-]{36}\/report$/.test(reportPath || "") ?
+        `<a class="button button-secondary" href="${escapeHtml(reportPath)}">Open saved report and compare changes</a>` : ""}
       <div class="report-grid">
         <div class="report-column">
           <div class="check-grid">${checks}</div>
@@ -298,11 +290,6 @@ function renderAudit(target, audit) {
           </div>
 
           ${playbook}
-
-          <div class="recommendations">
-            <h4>Recommended next actions</h4>
-            <ul>${recommendations}</ul>
-          </div>
 
           <details class="json-panel">
             <summary>Raw JSON response</summary>
@@ -319,7 +306,7 @@ function renderAudit(target, audit) {
   `;
 }
 
-async function runAudit(payload, endpoint = "/demo/audit") {
+async function postAudit(payload, endpoint) {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
   const headers = {
     "Content-Type": "application/json",
@@ -341,7 +328,9 @@ async function runAudit(payload, endpoint = "/demo/audit") {
         message =
           typeof error.detail === "string"
             ? error.detail
-            : JSON.stringify(error.detail);
+            : Array.isArray(error.detail)
+              ? error.detail.slice(0, 2).map(item => `${item.loc?.slice(1).join(".") || "Input"}: ${item.msg}`).join(" ")
+              : message;
       }
     } catch {
       // No extra payload to parse.
@@ -349,35 +338,7 @@ async function runAudit(payload, endpoint = "/demo/audit") {
     throw new Error(message);
   }
 
-  return response.json();
-}
-
-async function runBatchAudit(payload, endpoint) {
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    let message = `The API returned ${response.status}.`;
-    try {
-      const error = await response.json();
-      if (error?.detail) {
-        message =
-          typeof error.detail === "string"
-            ? error.detail
-            : JSON.stringify(error.detail);
-      }
-    } catch {
-      // No extra payload to parse.
-    }
-    throw new Error(message);
-  }
-
-  return response.json();
+  return { data: await response.json(), reportPath: response.headers.get("X-InboxReady-Report") };
 }
 
 function initAuditForm(form) {
@@ -392,7 +353,7 @@ function initAuditForm(form) {
 
   if (!resultsTarget || !domainInput || !submitButton) return;
 
-  renderEmptyState(resultsTarget);
+  if (!resultsTarget.childElementCount) renderEmptyState(resultsTarget);
   renderRecentDomains(recentTarget, (domain) => {
     domainInput.value = domain;
     form.requestSubmit();
@@ -419,12 +380,12 @@ function initAuditForm(form) {
     renderLoadingState(resultsTarget, domain);
 
     try {
-      const audit = await runAudit(
+      const { data: audit, reportPath } = await postAudit(
         payload,
         form.dataset.endpoint || "/demo/audit",
       );
       saveRecentDomain(audit.domain);
-      renderAudit(resultsTarget, audit);
+      renderAudit(resultsTarget, audit, reportPath);
       renderRecentDomains(recentTarget, (recentDomain) => {
         domainInput.value = recentDomain;
         form.requestSubmit();
@@ -547,7 +508,7 @@ function initBatchForm(form) {
     renderLoadingState(resultsTarget, `${domains.length} domains`);
 
     try {
-      const result = await runBatchAudit(
+      const { data: result } = await postAudit(
         payload,
         form.dataset.endpoint || "/v1/audits/batch",
       );

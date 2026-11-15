@@ -206,9 +206,9 @@
 
       <a
         class="button button-secondary full-width"
-        href="/dashboard/audit-history/{{ audit_history.audits[0].id }}/playbook.json"
+        href="/dashboard/audit-history/{{ audit_history.audits[0].id }}/report"
       >
-        Open Playbook JSON
+        Open readiness report
       </a>
       {% else %}
       <div class="result-empty">
@@ -451,9 +451,9 @@
             </a>
             <a
               class="button button-secondary button-small"
-              href="/dashboard/audit-history/{{ audit.id }}/playbook.json"
+              href="/dashboard/audit-history/{{ audit.id }}/report"
             >
-              Playbook
+              View report
             </a>
           </span>
         </div>

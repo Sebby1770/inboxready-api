@@ -251,6 +251,8 @@ class Storage:
 
                 CREATE INDEX IF NOT EXISTS audit_logs_account_created_idx
                   ON audit_logs(account_id, created_at);
+                CREATE INDEX IF NOT EXISTS audit_logs_domain_history_idx
+                  ON audit_logs(account_id, domain, created_at);
                 CREATE INDEX IF NOT EXISTS rate_events_identifier_created_idx
                   ON rate_events(identifier, created_at);
                 CREATE INDEX IF NOT EXISTS domain_monitors_account_updated_idx
@@ -617,6 +619,22 @@ class Storage:
             created_at=row["created_at"],
             audit=decode_audit_response(row["response_json"]),
         )
+
+    def previous_domain_audit(self, account: AccountRecord, *, audit_id: str) -> DomainAuditResponse | None:
+        # rowid breaks ties if two results for the same domain were saved together.
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT previous.response_json
+                FROM audit_logs AS current JOIN audit_logs AS previous
+                  ON previous.account_id = current.account_id AND previous.domain = current.domain
+                WHERE current.account_id = ? AND current.id = ?
+                  AND (previous.created_at, previous.rowid) < (current.created_at, current.rowid)
+                ORDER BY previous.created_at DESC, previous.rowid DESC LIMIT 1
+                """,
+                (account.id, audit_id),
+            ).fetchone()
+        return decode_audit_response(row["response_json"]) if row else None
 
     def create_audit_job(
         self,

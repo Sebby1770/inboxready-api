@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/report.css') }}">
+<script defer src="{{ url_for('static', path='js/report.js') }}"></script>
+{% endblock %}
+{% block content %}
+<article class="field-report">
+  <div class="report-mast">
+    <span>InboxReady &nbsp;/&nbsp; Field notes</span>
+    <span>{{ 'Example report' if sample else 'Private account report' }}</span>
+  </div>
+  <header class="field-cover">
+    <div>
+      <p class="section-kicker">Domain readiness report</p>
+      <h1>{{ audit.domain }}</h1>
+      <p class="field-date"><time datetime="{{ audit.checked_at }}">{{ checked }}</time></p>
+      {% if sample %}
+      <p class="field-note">An example with fictional records. No live lookup was made and no audit was used.</p>
+      {% else %}
+      <p class="field-note">A saved snapshot, not a new check. Only people signed in to this account can open this report.</p>
+      {% endif %}
+    </div>
+    <div class="field-score">
+      <span>Readiness score</span>
+      <strong>{{ audit.score }}<small>/100</small></strong>
+      <span class="field-score-status">{{ status_labels[audit.overall_status] }}</span>
+    </div>
+  </header>
+  <div class="field-tools">
+    <button type="button" class="button" data-copy-brief hidden>Copy customer brief</button>
+    <button type="button" class="button button-secondary" data-print-report hidden>Print / save PDF</button>
+    {% if sample %}<a href="/app">Check your own domain &rarr;</a>{% else %}
+    <a href="/dashboard/audit-history/{{ audit_id }}.json">View audit JSON</a>
+    <a href="/dashboard?domain={{ audit.domain|urlencode }}#run-audit">Prepare a recheck &rarr;</a>
+    {% endif %}
+    <span role="status" data-copy-status></span>
+  </div>
+  <details class="field-manual"><summary>Plain-text customer brief</summary>
+    <textarea aria-label="Customer brief" readonly rows="7">{{ brief }}</textarea>
+  </details>
+
+  <div class="field-columns">
+    <section class="field-section">
+      <p class="field-index">01 &nbsp;/&nbsp; Handoff</p>
+      <h2>What to do next</h2>
+      {% if tasks %}
+      <ol class="field-tasks">
+        {% for task in tasks %}
+        <li><div class="field-tags"><span class="priority-{{ task.severity }}">{{ task.severity }} priority</span><span>{{ task.owner }}</span></div>
+          <h3>{{ task.description }}</h3>
+          {% if task.details %}<p>{{ task.details }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p>No recommended actions in this snapshot.</p>{% endif %}
+    </section>
+    <section class="field-section field-changes">
+      <p class="field-index">02 &nbsp;/&nbsp; Change log</p>
+      <h2>Since the last audit</h2>
+      {% if prior %}
+      <p class="field-delta">{{ '%+d'|format(delta) if delta else '0' }} <small>points</small></p>
+      <p>Previously <strong>{{ prior.score }}/100</strong> on {{ previous_date }}.</p>
+      {% if changes %}<ul>{% for name, before, after in changes %}
+        <li><strong>{{ name }}</strong><span>{{ before }} &rarr; {{ after }}</span></li>
+      {% endfor %}</ul>{% else %}<p>No protocol status changed.</p>{% endif %}
+      {% else %}<p><strong>First saved check for this domain.</strong> Future reports will compare against this baseline.</p>{% endif %}
+      <p class="field-footnote">A status change can reflect different DKIM selectors or audit inputs, not just a DNS edit.</p>
+    </section>
+  </div>
+  <section class="field-section field-evidence">
+    <p class="field-index">03 &nbsp;/&nbsp; Evidence</p>
+    <h2>Protocol findings</h2>
+    <p>Open a check to inspect the recorded evidence.</p>
+    {% for key, check in audit.checks.items() %}
+    <details>
+      <summary><b>{{ protocol_labels.get(key, key|upper) }}</b>
+        <span class="status-pill status-{{ check.status }}">{{ status_labels[check.status] }}</span>
+        <span class="field-check-summary">{{ check.summary }}</span></summary>
+      {% if check.details %}<pre>{{ check.details|tojson(indent=2) }}</pre>
+      {% else %}<p>No additional evidence was recorded.</p>{% endif %}
+    </details>
+    {% endfor %}
+  </section>
+  <footer class="field-end">InboxReady &nbsp;/&nbsp; DNS configuration only. A passing score does not guarantee inbox placement.</footer>
+</article>
+{% endblock %}

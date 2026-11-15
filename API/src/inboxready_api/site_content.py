@@ -205,10 +205,22 @@ FAQS = [
 
 CHANGELOG_ENTRIES = [
     {
+        "version": "1.2.0", "date": "2026-11-16", "display_date": "November 16, 2026",
+        "status": "Current release", "title": "A report you can hand to a customer.",
+        "summary": "Compare a domain with its previous saved check and take the next steps straight to the DNS owner.",
+        "highlights": [
+            "Explore a fictional, seven-protocol report without running a DNS check or signing up.",
+            "Open a private report from the dashboard, inspect evidence, and see which protocol statuses changed.",
+            "Copy a plain-text customer brief or print a concise PDF from your browser.",
+            "Run signed-in batch audits with the dashboard's existing CSRF protection.",
+        ],
+        "impact": "Review a change without spending another audit or sending a customer raw JSON.",
+    },
+    {
         "version": "1.1.0",
         "date": "2026-11-13",
         "display_date": "November 13, 2026",
-        "status": "Current release",
+        "status": "Website redesign",
         "title": "A clearer path from your first check to your first integration.",
         "summary": "A redesigned website, simpler account setup, and clearer subscription controls.",
         "highlights": [

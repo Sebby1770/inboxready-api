@@ -35,10 +35,12 @@
           name="domain"
           type="text"
           placeholder="customer-example.com"
-          value="example.com"
+          maxlength="253" autocapitalize="none" spellcheck="false"
           required
         />
       </label>
+      <details class="audit-options">
+      <summary>Optional provider settings</summary>
       <label>
         DKIM selectors
         <input
@@ -55,6 +57,7 @@
           placeholder="Google Workspace, SendGrid"
         />
       </label>
+      </details>
       <button type="submit" class="button full-width">Run Domain Audit</button>
     </form>
 
@@ -79,10 +82,19 @@
         <p class="panel-label">Results</p>
         <h2>Readiness report</h2>
       </div>
-      <a class="button button-secondary" href="/docs">Open API Schema</a>
+      <a class="text-link" href="/docs">API reference</a>
     </div>
 
-    <div class="result-shell tall" id="workspace-results" role="status" aria-live="polite"></div>
+    <div class="result-shell" id="workspace-results" aria-live="polite">
+      <div class="workspace-preview">
+        <p class="section-kicker">Field notes / Example</p>
+        <h3>See what a fix looks like.</h3>
+        <p>In this fictional report, publishing a DMARC record moves the domain from a failed check to one ready for review.</p>
+        <div class="preview-change"><strong>acme.example</strong><span>DMARC: Failed &rarr; Review</span></div>
+        <a class="text-link" href="/reports/example">Explore example report &rarr;</a>
+        <small>No domain or signup needed. No audit used.</small>
+      </div>
+    </div>
   </section>
 </section>
 

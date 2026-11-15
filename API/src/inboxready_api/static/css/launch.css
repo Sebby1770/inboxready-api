@@ -1,4 +1,16 @@
 /* Shared visual language for the marketing site and customer workspace. */
+.audit-options { border-block: 1px solid var(--line); padding: 12px 0; }
+.audit-options summary { color: var(--teal); font-weight: 600; cursor: pointer; }
+.audit-options[open] label { margin: 12px 0; }
+.workspace-preview {
+  padding: clamp(22px, 4vw, 44px);
+  background: linear-gradient(125deg, #ecf2e9, #fafaf4 80%);
+}
+.workspace-preview h3 { font: 500 clamp(1.9rem, 4vw, 3rem)/1.1 Georgia, serif; margin: 12px 0; }
+.workspace-preview p { max-width: 52ch; }
+.preview-change { display: flex; flex-wrap: wrap; gap: 8px 18px; border-block: 1px solid #c7d5c8; margin: 18px 0; padding: 12px 0; }
+.preview-change span { color: #315a46; }
+.workspace-preview small { display: block; margin-top: 6px; color: var(--ink-soft); }
 :root {
   --bg: #faf9f6;
   --bg-soft: #f0eeea;
@@ -348,7 +360,7 @@ section[id] {
   height: 92px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: conic-gradient(var(--teal) 0 82%, #e7ece5 82% 100%);
+  background: conic-gradient(var(--teal) 0 84%, #e7ece5 84% 100%);
   display: grid;
   place-items: center;
   position: relative;
