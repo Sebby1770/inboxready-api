@@ -2,6 +2,44 @@
 
 All notable product-facing changes to InboxReady are tracked here.
 
+## 1.3.0 - 2026-11-16
+
+- Redesigned the homepage and email checker around three jobs: check a domain, explain a result to someone else, or integrate the API. The domain field explains what to enter without asking for an email address.
+- Added a plain-language action list and a linkable technical evidence view to example and private reports. Both read the same snapshot without consuming quota. Printed reports include both views.
+- Live results now show next steps before DNS evidence and raw JSON. Live and saved reports share the same labels and guidance.
+
+## 1.2.0 - 2026-11-16
+
+- Added a public, clearly fictional sample report at `/reports/example`. Opening it neither queries DNS nor uses audit quota.
+- Added printable, account-private reports with ordered actions, plain-text handoff briefs, per-protocol evidence, and same-domain score/status comparisons. Opening a historical report compares against its preceding snapshot, not the latest one.
+- Linked saved reports directly from successful dashboard audits, dashboard history, and the latest playbook. Existing JSON endpoints are unchanged.
+- Fixed dashboard batch submissions that omitted the CSRF header, simplified live results, and made validation errors readable.
+
+## 1.1.0 - 2026-11-13
+
+### Added
+
+- Redesigned homepage with a free domain-check entry point, clearly labeled example report, interactive protocol explorer, code-language switcher, copy controls, and accessible FAQ disclosure.
+- Plan recommendation tool backed by enforced audit quotas, with plan choices retained through signup and sign-in.
+- Dashboard getting-started checklist, one-time key copy, password visibility control, responsive navigation, and reduced-motion support.
+- Launch guide covering payment activation, persistent hosting, first-customer acquisition, and outstanding integration setup.
+
+### Improved
+
+- Pricing describes shipped capabilities and hard usage limits rather than future features, SLA promises, or unimplemented overages.
+- Checkout and billing portal return to the dashboard; existing subscriptions cannot create a second checkout subscription.
+- Checkout requires a configured Stripe key, webhook secret and plan price ID. Payment-return messaging waits for webhook confirmation.
+- Browser-storage failures no longer hide successful audit results; code examples use the configured API origin.
+- Render's single-instance Blueprint mounts a persistent disk for accounts and audit exports. Vercel is documented as a disposable preview until storage is migrated.
+
+### Security
+
+- API and browser signup both respect the public signup switch. A dashboard link alone cannot spend an account's audit quota.
+- Queued audits have a single execution owner, so repeated run requests return job status rather than duplicating usage.
+- Audit requests accept up to ten DKIM selectors; per-domain DNS query counts and lookup time are bounded.
+- Policy fetches pin a verified public IP for every redirect while preserving TLS hostname checks. Responses have a size cap.
+- Metrics aggregate unmatched paths and unknown methods under fixed labels and cap the total number of route labels.
+
 ## 1.0.0 - 2026-07-01
 
 ### Added

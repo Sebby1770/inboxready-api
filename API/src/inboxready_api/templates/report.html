@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/report.css') }}">
+<script defer src="{{ url_for('static', path='js/report.js') }}"></script>
+{% endblock %}
+{% block content %}
+{% set technical = request.query_params.get('view') == 'technical' %}
+<article class="field-report" data-view="{{ 'technical' if technical else 'summary' }}">
+  <header class="field-cover">
+    <div class="field-intro">
+      <p class="field-overline">{{ 'Example report' if sample else 'Private report' }} <span>/</span> Email setup</p>
+      <h1>{{ audit.domain }}</h1>
+      <p class="field-verdict">{{ verdict }}</p>
+      <p class="field-note">{% if sample %}This example uses fictional records. You can explore it without running a check.{% else %}This is a saved check. Only people signed in to this account can open it.{% endif %}</p>
+      <p class="field-date">Checked <time datetime="{{ audit.checked_at }}">{{ checked }}</time></p>
+    </div>
+    <div class="field-postage">
+      <svg class="field-waves" viewBox="0 0 320 100" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        {% for y in [0, 13, 26, 39] %}<path transform="translate(0 {{ y }})" d="M-10 42 C47 -10 88 91 151 41 S244 61 334 15"/>{% endfor %}
+      </svg>
+      <div class="field-stamp">
+        <span>Readiness score</span><strong>{{ audit.score }}<small>/100</small></strong>
+        <b>{{ status_labels[audit.overall_status] }}</b>
+      </div>
+    </div>
+  </header>
+  <div class="field-key">
+    <strong>At a glance</strong>
+    <ul>{% for key, label in [('pass','passed'), ('warn','for review'), ('fail','failed'), ('info','informational')] %}
+      <li class="tally-{{ key }}"><b>{{ status_counts[key] }}</b> {{ label }}</li>
+    {% endfor %}</ul>
+  </div>
+  <p class="field-caption">The score describes public email settings. It is not the percentage of messages that reach an inbox.</p>
+  <nav id="report-reader" class="reader-nav" aria-label="Report view">
+    <a href="?view=summary#report-reader"{% if not technical %} aria-current="page"{% endif %}>Plain-language summary</a>
+    <a href="?view=technical#report-reader"{% if technical %} aria-current="page"{% endif %}>Technical evidence</a>
+  </nav>
+  <div class="reader-summary">
+    <section class="field-actions">
+      <p class="field-overline">Action list</p><h2>What to do next</h2>
+      {% if tasks %}
+      <ol class="field-tasks">{% for task in tasks %}
+        {% set title, instruction = action_guide.get(task.code, (task.title, task.details or task.description)) %}
+        <li><span class="field-number" aria-hidden="true">{{ '%02d'|format(loop.index) }}</span><div>
+          <p class="field-priority">{{ task.severity }} priority</p>
+          <h3>{{ title }}</h3><p>{{ instruction }}</p>
+        </div></li>
+      {% endfor %}</ol>
+      {% else %}<p>No recommended actions in this snapshot. If you change email providers, check the domain again.</p>{% endif %}
+    </section>
+    <aside class="field-changes">
+      <p class="field-overline">Progress notes</p><h2>Since the last check</h2>
+      {% if prior %}
+      <p class="field-delta">{{ '%+d'|format(delta) if delta else '0' }} <small>points</small></p>
+      <p>Previous score: <strong>{{ prior.score }}/100</strong><br><time datetime="{{ prior.checked_at }}">{{ previous_date }}</time></p>
+      {% if changes %}<ul>{% for name, before, after in changes %}
+        <li><strong>{{ name }}</strong><br>{{ before }} &rarr; {{ after }}</li>
+      {% endfor %}</ul>{% else %}<p>No protocol status changed.</p>{% endif %}
+      {% else %}<p><strong>First saved check for this domain.</strong> Future reports will compare against this one.</p>{% endif %}
+      <p class="field-footnote">A change can mean the settings changed, or that different options were used for the check.</p>
+    </aside>
+  </div>
+  <section class="reader-technical field-evidence">
+    <p class="field-overline">Under the hood</p><h2>Protocol findings</h2>
+    <p>Open any check to see what was recorded. These records belong to this snapshot, not a fresh DNS lookup.</p>
+    {% for key, check in audit.checks.items() %}
+    <details><summary>
+      <span><b>{{ check_names.get(key, key|upper) }}</b><small>{{ protocol_labels.get(key, key|upper) }}</small></span>
+      <span class="status-pill status-{{ check.status }}">{{ status_labels[check.status] }}</span>
+    </summary><p>{{ check.summary }}</p>
+      {% if check.details %}<pre>{{ check.details|tojson(indent=2) }}</pre>{% else %}<p>No additional evidence was recorded.</p>{% endif %}
+    </details>{% endfor %}
+    {% if tasks %}<details><summary><span><b>Technical recommendations</b><small>Original findings and context</small></span></summary>
+      <ul>{% for task in tasks %}<li><strong>{{ task.description }}</strong>{% if task.details %}<p>{{ task.details }}</p>{% endif %}</li>{% endfor %}</ul>
+    </details>{% endif %}
+    {% if not sample %}<a class="text-link" href="/dashboard/audit-history/{{ audit_id }}.json">View audit JSON</a>{% endif %}
+  </section>
+  <section class="field-handoff"><div>
+    <p class="field-overline">Take it with you</p><h2>Share the next steps</h2>
+    <p>Copy a short summary for the person who looks after your email, or print the report.</p>
+    <details class="field-manual"><summary>Read or select the plain-text brief</summary>
+      <textarea aria-label="Customer brief" readonly rows="7">{{ brief }}</textarea>
+    </details>
+  </div><div class="field-tools">
+    <button type="button" class="button" data-copy-brief hidden>Copy customer brief</button>
+    <button type="button" class="button button-secondary" data-print-report hidden>Print / save PDF</button>
+    <span role="status" data-copy-status></span>
+  </div></section>
+  <footer class="field-end">{% if sample %}<a class="text-link" href="/app">Check your own domain &rarr;</a>{% else %}<a class="text-link" href="/dashboard?domain={{ audit.domain|urlencode }}#run-audit">Prepare a recheck &rarr;</a>{% endif %}</footer>
+</article>
+{% endblock %}
