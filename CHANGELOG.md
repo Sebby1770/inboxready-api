@@ -2,6 +2,12 @@
 
 All notable product-facing changes to InboxReady are tracked here.
 
+## 1.3.0 - 2026-11-16
+
+- Redesigned the homepage and email checker around three jobs: check a domain, explain a result to someone else, or integrate the API. The domain field explains what to enter without asking for an email address.
+- Added a plain-language action list and a linkable technical evidence view to example and private reports. Both read the same snapshot without consuming quota. Printed reports include both views.
+- Live results now show next steps before DNS evidence and raw JSON. Live and saved reports share the same labels and guidance.
+
 ## 1.2.0 - 2026-11-16
 
 - Added a public, clearly fictional sample report at `/reports/example`. Opening it neither queries DNS nor uses audit quota.

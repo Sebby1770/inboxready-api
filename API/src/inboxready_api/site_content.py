@@ -205,8 +205,19 @@ FAQS = [
 
 CHANGELOG_ENTRIES = [
     {
+        "version": "1.3.0", "date": "2026-11-16", "display_date": "November 16, 2026",
+        "status": "Current release", "title": "One report, two ways to read it.",
+        "summary": "Start with a plain-language action list, or go straight to the DNS evidence.",
+        "highlights": [
+            "Find routes for checking your own setup, helping a client, and integrating the API.",
+            "See what a domain is before entering it; advanced signing and provider settings stay optional.",
+            "Read a score alongside the real check counts, then share next steps or inspect individual records.",
+        ],
+        "impact": "People can work from the same findings without needing the same technical background.",
+    },
+    {
         "version": "1.2.0", "date": "2026-11-16", "display_date": "November 16, 2026",
-        "status": "Current release", "title": "A report you can hand to a customer.",
+        "status": "Customer reports", "title": "A report you can hand to a customer.",
         "summary": "Compare a domain with its previous saved check and take the next steps straight to the DNS owner.",
         "highlights": [
             "Explore a fictional, seven-protocol report without running a DNS check or signing up.",

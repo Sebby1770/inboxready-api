@@ -1,8 +1,9 @@
 # InboxReady launch guide
 
-Updated November 16, 2026. Release 1.2.0 includes private customer reports, example
-reports and the redesigned signup-to-billing journey. Revenue is not enabled merely
-by deploying the website.
+Updated November 16, 2026. In release 1.3.0, demo the plain-language report at
+`/reports/example`, or open `/reports/example?view=technical#report-reader` for
+the underlying evidence. Neither demo spends quota. Use `/app` for a live check.
+Revenue is not enabled merely by deploying the website.
 
 ## Run locally
 

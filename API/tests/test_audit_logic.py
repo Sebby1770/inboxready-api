@@ -131,7 +131,7 @@ def test_workspace_page_renders() -> None:
     response = client.get("/app")
 
     assert response.status_code == 200
-    assert "Run Domain Audit" in response.text
+    assert "Check email setup" in response.text
 
 
 def test_changelog_page_renders() -> None:
@@ -415,7 +415,7 @@ def test_api_root_exposes_changelog_metadata() -> None:
     assert payload["rpc"] == "/v1/rpc"
     assert payload["due_monitors"] == "/v1/monitors/run-due"
     assert payload["audit_playbook"] == "/v1/audit-history/{audit_id}/playbook"
-    assert payload["latest_release"]["version"] == "1.2.0"
+    assert payload["latest_release"]["version"] == "1.3.0"
 
 
 def test_remediation_plan_builds_customer_ready_tasks() -> None:

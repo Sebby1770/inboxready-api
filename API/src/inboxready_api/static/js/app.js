@@ -23,13 +23,15 @@ function parseDomains(value) {
     .filter(Boolean);
 }
 
+const readerCopy = JSON.parse(document.getElementById("reader-copy")?.textContent || "{}");
+
 function getStatusLabel(status) {
   return (
     {
-      pass: "Ready",
-      warn: "Needs work",
-      fail: "Broken",
-      info: "Optional",
+      pass: "Passed",
+      warn: "Needs review",
+      fail: "Needs a fix",
+      info: "For information",
     }[status] || "Unknown"
   );
 }
@@ -50,25 +52,6 @@ const PROTOCOL_LABELS = {
   tls_rpt: "TLS-RPT reporting",
 };
 
-const TASK_OWNER_BY_CODE = {
-  "mx-missing": "DNS administrator",
-  "spf-missing": "DNS administrator",
-  "spf-too-many-lookups": "DNS administrator",
-  "dmarc-missing": "DNS administrator",
-  "dmarc-monitoring-only": "Deliverability owner",
-  "dkim-missing": "Product onboarding",
-  "provider-mismatch": "Product onboarding",
-  "bimi-missing": "Brand or marketing",
-  "mta-sts-missing": "Security engineering",
-  "tls-rpt-missing": "Security engineering",
-};
-
-const TASK_EFFORT_BY_SEVERITY = {
-  high: "Same day",
-  medium: "30-60 min",
-  low: "15-30 min",
-};
-
 function getReadinessStage(audit) {
   if (
     audit.overall_status === "fail" ||
@@ -82,58 +65,17 @@ function getReadinessStage(audit) {
   return "ready";
 }
 
-function getLaunchDecision(stage) {
-  if (stage === "blocked") {
-    return "Do not launch customer sending from this domain until the high-priority DNS items are fixed.";
-  }
-  if (stage === "review") {
-    return "Launch cautiously only after reviewing the warning items and confirming the expected sender setup.";
-  }
-  return "This domain is ready for customer sending based on the current authentication posture.";
-}
-
 function renderAuditPlaybook(audit) {
-  const stage = getReadinessStage(audit);
-  const protocolPills = Object.entries(audit.checks)
-    .map(
-      ([key, check]) =>
-        `<span class="protocol-pill protocol-${escapeHtml(check.status)}">${escapeHtml(
-          PROTOCOL_LABELS[key] || key.replaceAll("_", " ").toUpperCase(),
-        )}</span>`,
-    )
-    .join("");
-
-  const tasks = audit.recommendations.length
-    ? [...audit.recommendations]
-        .sort((a, b) => ["high", "medium", "low"].indexOf(a.severity) - ["high", "medium", "low"].indexOf(b.severity))
-        .map((item) => {
-          const owner = TASK_OWNER_BY_CODE[item.code] || "DNS or deliverability owner";
-          const effort = TASK_EFFORT_BY_SEVERITY[item.severity] || "30-60 min";
-          return `
-            <article class="playbook-task playbook-${escapeHtml(item.severity)}">
-              <div>
-                <span>${escapeHtml(owner)} · ${escapeHtml(effort)}</span>
-                <strong>${escapeHtml(item.message)}</strong>
-                ${item.details ? `<p>${escapeHtml(item.details)}</p>` : ""}
-              </div>
-              <em>${escapeHtml(item.severity)}</em>
-            </article>
-          `;
-        })
-        .join("")
-    : '<div class="result-empty">No launch-blocking tasks were generated from this audit.</div>';
-
-  return `
-    <div class="provider-list audit-playbook">
-      <div class="playbook-mini-header">
-        <h4>Launch playbook</h4>
-        <span class="panel-badge">${escapeHtml(stage)}</span>
-      </div>
-      <p class="playbook-decision">${escapeHtml(getLaunchDecision(stage))}</p>
-      <div class="protocol-strip">${protocolPills}</div>
-      <div class="playbook-task-list">${tasks}</div>
-    </div>
-  `;
+  const recommendations = [...audit.recommendations].sort(
+    (a, b) => ["high", "medium", "low"].indexOf(a.severity) - ["high", "medium", "low"].indexOf(b.severity),
+  );
+  const tasks = recommendations.map((item) => {
+    const [title, instruction] = readerCopy.actions?.[item.code] || [item.message, item.details];
+    return `<li><small>${escapeHtml(item.severity)} priority</small>
+      <strong>${escapeHtml(title)}</strong>${instruction ? `<p>${escapeHtml(instruction)}</p>` : ""}</li>`;
+  }).join("");
+  return `<section class="live-actions"><h4>What to do next</h4>
+    ${tasks ? `<ol>${tasks}</ol>` : "<p>No recommended changes in this check.</p>"}</section>`;
 }
 
 function recentDomains() {
@@ -177,7 +119,7 @@ function renderEmptyState(target) {
   target.innerHTML = `
     <div class="result-empty">
       <h3>Ready for a live audit</h3>
-      <p>Submit a domain to see provider detection, protocol checks, a weighted score, and remediation guidance.</p>
+      <p>Enter your email domain to see which settings look good and what to do next.</p>
     </div>
   `;
 }
@@ -217,7 +159,7 @@ function renderAudit(target, audit, reportPath) {
             `<span class="provider-chip">${escapeHtml(provider.name)} · ${Math.round(provider.confidence * 100)}%</span>`,
         )
         .join("")
-    : '<p class="result-empty">No provider fingerprint matched the DNS evidence.</p>';
+    : '<p class="result-empty">No provider could be identified from these settings.</p>';
 
   const checks = Object.entries(audit.checks)
     .map(([name, check]) => {
@@ -241,8 +183,8 @@ function renderAudit(target, audit, reportPath) {
       return `
         <article class="check-card">
           <span class="status-pill status-${escapeHtml(check.status)}">${getStatusLabel(check.status)}</span>
-          <h4>${escapeHtml(name.replaceAll("_", " "))}</h4>
-          <p>${escapeHtml(check.summary)}</p>
+          <h4>${escapeHtml(readerCopy.checks?.[name] || name)}</h4>
+          <small>${escapeHtml(PROTOCOL_LABELS[name] || name)}</small><p>${escapeHtml(check.summary)}</p>
           ${detailBits.length ? `<div class="check-meta">${detailBits.join("")}</div>` : ""}
         </article>
       `;
@@ -269,7 +211,8 @@ function renderAudit(target, audit, reportPath) {
 
         <div class="report-title">
           <h3>${escapeHtml(audit.domain)}</h3>
-          <p>Checked ${new Date(audit.checked_at).toLocaleString()}</p>
+          <p>${escapeHtml(readerCopy.verdicts?.[getReadinessStage(audit)] || "Check complete.")}</p>
+          <small>Checked ${new Date(audit.checked_at).toLocaleString()} · Score out of 100, not an inbox delivery rate.</small>
           <span class="status-pill status-${escapeHtml(audit.overall_status)}">
             ${getStatusLabel(audit.overall_status)}
           </span>
@@ -278,6 +221,8 @@ function renderAudit(target, audit, reportPath) {
 
       ${/^\/dashboard\/audit-history\/[0-9a-f-]{36}\/report$/.test(reportPath || "") ?
         `<a class="button button-secondary" href="${escapeHtml(reportPath)}">Open saved report and compare changes</a>` : ""}
+      ${playbook}
+      <details class="live-evidence"><summary>Technical evidence and raw data</summary>
       <div class="report-grid">
         <div class="report-column">
           <div class="check-grid">${checks}</div>
@@ -289,7 +234,6 @@ function renderAudit(target, audit, reportPath) {
             <div class="recent-domains">${providers}</div>
           </div>
 
-          ${playbook}
 
           <details class="json-panel">
             <summary>Raw JSON response</summary>
@@ -302,6 +246,7 @@ function renderAudit(target, audit, reportPath) {
           </div>
         </div>
       </div>
+      </details>
     </div>
   `;
 }
@@ -344,6 +289,8 @@ async function postAudit(payload, endpoint) {
 function initAuditForm(form) {
   const resultsTarget = document.getElementById(form.dataset.resultsTarget);
   const recentTarget = document.getElementById(form.dataset.recentTarget);
+  const heading = document.getElementById(form.dataset.resultHeading);
+  const liveStatus = document.getElementById(form.dataset.statusTarget);
   const domainInput = form.querySelector('input[name="domain"]');
   const selectorsInput = form.querySelector('input[name="selectors"]');
   const expectedProvidersInput = form.querySelector(
@@ -353,6 +300,7 @@ function initAuditForm(form) {
 
   if (!resultsTarget || !domainInput || !submitButton) return;
 
+  const idleLabel = submitButton.textContent;
   if (!resultsTarget.childElementCount) renderEmptyState(resultsTarget);
   renderRecentDomains(recentTarget, (domain) => {
     domainInput.value = domain;
@@ -378,6 +326,8 @@ function initAuditForm(form) {
     submitButton.textContent = "Running…";
     resultsTarget.setAttribute("aria-busy", "true");
     renderLoadingState(resultsTarget, domain);
+    if (heading && window.matchMedia("(max-width: 760px)").matches) heading.focus();
+    if (liveStatus) liveStatus.textContent = `Checking ${domain}.`;
 
     try {
       const { data: audit, reportPath } = await postAudit(
@@ -386,21 +336,19 @@ function initAuditForm(form) {
       );
       saveRecentDomain(audit.domain);
       renderAudit(resultsTarget, audit, reportPath);
+      if (liveStatus) liveStatus.textContent = `Check complete for ${audit.domain}. Score: ${audit.score} out of 100. Your next steps are below.`;
       renderRecentDomains(recentTarget, (recentDomain) => {
         domainInput.value = recentDomain;
         form.requestSubmit();
       });
     } catch (error) {
-      renderErrorState(
-        resultsTarget,
-        error instanceof Error ? error.message : "Unknown error",
-      );
+      const message = error instanceof Error ? error.message : "Unknown error";
+      renderErrorState(resultsTarget, message);
+      if (liveStatus) liveStatus.textContent = `Check failed: ${message}`;
     } finally {
       submitButton.disabled = false;
       resultsTarget.setAttribute("aria-busy", "false");
-      submitButton.textContent = submitButton.classList.contains("full-width")
-        ? "Run Domain Audit"
-        : "Run Audit";
+      submitButton.textContent = idleLabel;
     }
   });
 

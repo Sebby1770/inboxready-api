@@ -85,6 +85,7 @@ from inboxready_api.models import (
 from inboxready_api.observability import metrics_snapshot, prometheus_metrics, record_request
 from inboxready_api.remediation import build_remediation_plan
 from inboxready_api.reports import example_audit, report_context
+from inboxready_api.reader_language import ACTION_GUIDE, CHECK_NAMES, VERDICTS
 from inboxready_api.security import hash_password, validate_password
 from inboxready_api.site_content import (
     CHANGELOG_ENTRIES,
@@ -576,6 +577,7 @@ def render_page(
         "sample_curl": SAMPLE_CURL.replace("https://api.inboxready.dev", settings.public_base_url.rstrip("/")),
         "sample_js": SAMPLE_JS.replace("INBOXREADY_BASE_URL", settings.public_base_url.rstrip("/")),
         "provider_catalog": get_provider_catalog(),
+        "reader_copy": {"actions": ACTION_GUIDE, "checks": CHECK_NAMES, "verdicts": VERDICTS},
         "plan_limits": PLAN_LIMITS,
         "current_account": current_account,
         "flash": pop_flash(request),

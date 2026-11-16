@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 
 {% block content %}
+<script type="application/json" id="reader-copy">{{ reader_copy|tojson }}</script>
 <section class="section workspace-hero">
   <div class="section-heading compact" data-reveal>
-    <p class="section-kicker">Workspace</p>
+    <p class="section-kicker">Email checker</p>
     <h1>
-      Is your domain ready to send?
+      Check your email setup.
     </h1>
     <p>
-      Enter a sending domain for a live check of its email configuration. Add your provider's DKIM selectors for a more complete report.
+      See how mail services recognize email from your business. We read public settings, not your inbox. Nothing gets sent or changed.
     </p>
   </div>
 </section>
@@ -17,10 +18,9 @@
   <aside class="workspace-sidebar panel" data-reveal>
     <div class="panel-header">
       <div>
-        <p class="panel-label">Run audit</p>
-        <h2>Domain input</h2>
+        <p class="panel-label">01 / Start here</p>
+        <h2>Which domain?</h2>
       </div>
-      <span class="panel-badge">Live API</span>
     </div>
 
     <form
@@ -28,19 +28,24 @@
       data-audit-form
       data-results-target="workspace-results"
       data-recent-target="workspace-recents"
+      data-result-heading="workspace-report-heading"
+      data-status-target="workspace-check-status"
     >
       <label>
-        Root domain
+        Email domain
         <input
           name="domain"
           type="text"
-          placeholder="customer-example.com"
+          placeholder="yourcompany.com"
+          aria-describedby="checker-domain-tip" pattern="[^@\s]+" title="Enter the part after @, not a full email address."
           maxlength="253" autocapitalize="none" spellcheck="false"
           required
         />
       </label>
+      <p id="checker-domain-tip" class="form-hint">For <strong>hello@yourcompany.com</strong>, enter <strong>yourcompany.com</strong>.</p>
       <details class="audit-options">
-      <summary>Optional provider settings</summary>
+      <summary>Advanced settings (optional)</summary>
+      <p class="form-hint">You can skip these. If your email service gave you signing key names (DKIM selectors), enter them below. Separate multiple items with commas.</p>
       <label>
         DKIM selectors
         <input
@@ -58,41 +63,35 @@
         />
       </label>
       </details>
-      <button type="submit" class="button full-width">Run Domain Audit</button>
+      <button type="submit" class="button full-width">Check email setup</button>
+      <noscript><p>Enable JavaScript to run a live check, or <a class="text-link" href="/reports/example">read the example report</a>.</p></noscript>
     </form>
 
     <div class="sidebar-block">
-      <p class="sidebar-title">Recently tested</p>
+      <p class="sidebar-title">Recent checks on this device</p>
       <div class="recent-domains" id="workspace-recents"></div>
     </div>
 
-    <div class="sidebar-block helper-card">
-      <p class="sidebar-title">Good first test cases</p>
-      <ul class="card-points">
-        <li>Try a customer domain you control.</li>
-        <li>Add likely selectors if the provider uses DKIM CNAMEs.</li>
-        <li>Use expected providers to catch misconfigured routing faster.</li>
-      </ul>
-    </div>
   </aside>
 
   <section class="workspace-main panel" data-reveal>
     <div class="panel-header">
       <div>
-        <p class="panel-label">Results</p>
-        <h2>Readiness report</h2>
+        <p class="panel-label">02 / Your result</p>
+        <h2 id="workspace-report-heading" tabindex="-1">Email setup report</h2>
       </div>
       <a class="text-link" href="/docs">API reference</a>
     </div>
 
-    <div class="result-shell" id="workspace-results" aria-live="polite">
+    <p class="sr-only" id="workspace-check-status" role="status"></p>
+    <div class="result-shell" id="workspace-results">
       <div class="workspace-preview">
-        <p class="section-kicker">Field notes / Example</p>
-        <h3>See what a fix looks like.</h3>
-        <p>In this fictional report, publishing a DMARC record moves the domain from a failed check to one ready for review.</p>
-        <div class="preview-change"><strong>acme.example</strong><span>DMARC: Failed &rarr; Review</span></div>
-        <a class="text-link" href="/reports/example">Explore example report &rarr;</a>
-        <small>No domain or signup needed. No audit used.</small>
+        <p class="section-kicker">Example / acme.example</p>
+        <h3>What will my report tell me?</h3>
+        <p>Which settings look good, which need attention, and what to ask your email provider to do next.</p>
+        <div class="preview-change"><strong>Example finding</strong><span>Review how impersonation is handled.</span></div>
+        <a class="text-link" href="/reports/example">Read the example report &rarr;</a>
+        <small>Fictional data. No check or account needed.</small>
       </div>
     </div>
   </section>

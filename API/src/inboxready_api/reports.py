@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from inboxready_api.models import AuditCheck, DomainAuditResponse
 from inboxready_api.remediation import PROTOCOL_LABELS, build_remediation_plan
+from inboxready_api.reader_language import ACTION_GUIDE, CHECK_NAMES, VERDICTS
 from inboxready_api.services.dns_audit import (
     build_bimi_check, build_dmarc_check, build_mx_check, build_spf_check,
     build_tls_rpt_check, derive_overall_status, recommendations_for_check, score_checks,
@@ -64,8 +65,9 @@ def report_context(audit: DomainAuditResponse, prior: DomainAuditResponse | None
     if prior:
         brief.append(f"Previous score: {prior.score}/100 ({report_date(prior.checked_at)}).")
         brief.extend(f"{name}: {before} -> {after}" for name, before, after in changes)
-    brief.extend(f"{i}. [{task.severity}] {task.description} Owner: {task.owner}."
-                 for i, task in enumerate(tasks, 1))
+    for i, task in enumerate(tasks, 1):
+        headline, instruction = ACTION_GUIDE.get(task.code, (task.title, task.details or task.description))
+        brief.append(f"{i}. [{task.severity}] {headline.rstrip('.')}. {instruction}")
     if not tasks:
         brief.append("No recommended actions in this snapshot.")
     brief.append("DNS configuration only; inbox placement is not guaranteed.")
@@ -74,4 +76,8 @@ def report_context(audit: DomainAuditResponse, prior: DomainAuditResponse | None
         "checked": checked, "previous_date": report_date(prior.checked_at) if prior else None,
         "tasks": tasks, "protocol_labels": PROTOCOL_LABELS, "status_labels": STATUS_LABEL,
         "brief": "\n".join(brief), "body_class": "report-page",
+        "action_guide": ACTION_GUIDE, "check_names": CHECK_NAMES,
+        "verdict": VERDICTS[plan.readiness_stage],
+        "status_counts": {status: sum(check.status == status for check in audit.checks.values())
+                          for status in STATUS_LABEL},
     }

@@ -6,7 +6,7 @@
     <title>{{ page_title }} · {{ company_name }}</title>
     <meta name="description" content="{{ page_description }}" />
     <meta name="csrf-token" content="{{ csrf_token }}" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#193e36" />
     <link rel="canonical" href="{{ canonical_url }}" />
 
     {# Open Graph / social sharing #}
@@ -57,7 +57,7 @@
     <div class="site-shell">
       <header class="site-header">
         <a class="brand" href="/">
-          <span class="brand-mark" aria-hidden="true">↗</span>
+          <span class="brand-mark letter-mark" aria-hidden="true"></span>
           <span class="brand-copy">
             <strong>InboxReady</strong>
           </span>
@@ -65,10 +65,11 @@
 
         <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
         <nav class="site-nav" id="primary-nav" aria-label="Primary">
-          <a href="/#product">Product</a>
+          <a href="/app">Email checker</a>
+          <a href="/reports/example">Example report</a>
           <a href="/#workflow">Developers</a>
           <a href="/#pricing">Pricing</a>
-          <a href="/changelog">Changelog</a>
+          {% if current_account %}<a class="mobile-account-link" href="/dashboard">Dashboard</a>{% else %}<a class="mobile-account-link" href="/login">Sign in</a>{% endif %}
         </nav>
 
         <div class="header-actions">
@@ -98,12 +99,11 @@
         <div class="footer-grid">
           <div>
             <div class="footer-brand">
-              <span class="brand-mark" aria-hidden="true">↗</span>
+              <span class="brand-mark letter-mark" aria-hidden="true"></span>
               <strong>InboxReady</strong>
             </div>
             <p>
-              A focused API for auditing customer email domain posture before
-              support queues and deliverability issues get expensive.
+              Understand your email settings, share the next steps, or build the checks into your own product.
             </p>
           </div>
 
