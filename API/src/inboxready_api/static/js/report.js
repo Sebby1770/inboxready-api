@@ -20,3 +20,20 @@ if (brief && copy && printReport) {
     }
   });
 }
+
+const copyLink = document.querySelector("[data-copy-link]");
+if (copyLink) {
+  copyLink.hidden = false;
+  copyLink.addEventListener("click", async () => {
+    const input = document.getElementById("client-report-url");
+    const status = document.querySelector("[data-link-status]");
+    try {
+      await navigator.clipboard.writeText(input.value);
+      status.textContent = "Client link copied.";
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent = "Link selected. Use your device’s copy command.";
+    }
+  });
+}

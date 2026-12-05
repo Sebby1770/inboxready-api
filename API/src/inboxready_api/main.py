@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import csv
 from datetime import UTC, datetime
+import hashlib
 from io import StringIO
 import json
 import logging
@@ -10,6 +11,7 @@ from pathlib import Path
 import secrets
 import time
 from typing import Annotated, Any
+from urllib.parse import parse_qs
 import uuid
 
 from fastapi import (
@@ -33,6 +35,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from itsdangerous import BadSignature, Signer
 from starlette.middleware.sessions import SessionMiddleware
 
 from inboxready_api import __version__
@@ -47,6 +50,7 @@ from inboxready_api.billing import (
 )
 from inboxready_api.commerce import PLAN_LIMITS, RateLimitError, UsageLimitError, recent_window_start
 from inboxready_api.dashboard_insights import build_dashboard_insights
+from inboxready_api.monitor_import import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, MonitorImport, parse_monitor_import
 from inboxready_api.models import (
     AccountCreateRequest,
     AccountOverviewResponse,
@@ -84,7 +88,7 @@ from inboxready_api.models import (
 )
 from inboxready_api.observability import metrics_snapshot, prometheus_metrics, record_request
 from inboxready_api.remediation import build_remediation_plan
-from inboxready_api.reports import example_audit, report_context
+from inboxready_api.reports import example_audit, report_context, report_date
 from inboxready_api.reader_language import ACTION_GUIDE, CHECK_NAMES, VERDICTS
 from inboxready_api.security import hash_password, validate_password
 from inboxready_api.site_content import (
@@ -119,6 +123,15 @@ from inboxready_api.storage import (
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 access_logger = logging.getLogger("inboxready_api.access")
+
+
+def omit_client_report_access_line(record: logging.LogRecord) -> bool:
+    # Uvicorn includes the full URL in its access line. Our own route metrics
+    # already record status and duration without the bearer credential.
+    return "/reports/shared/" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(omit_client_report_access_line)
 
 CSV_FIELDNAMES = [
     "id",
@@ -821,6 +834,63 @@ def dashboard_batch_audit(request: BatchAuditRequest, http_request: Request) -> 
     return result
 
 
+def monitor_import_page(request: Request, source: str = "", preview: MonitorImport | None = None) -> HTMLResponse:
+    response = render_page(
+        request,
+        name="monitor_import.html",
+        page_title="Import client domains",
+        page_description="Preview a client portfolio and add domains to your watchlist.",
+        extra_context={
+            "source": source, "preview": preview,
+            "max_rows": MAX_IMPORT_ROWS, "max_import_bytes": MAX_IMPORT_BYTES,
+        },
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.get("/dashboard/monitors/import", response_class=HTMLResponse, response_model=None)
+def dashboard_import_form(request: Request) -> HTMLResponse | RedirectResponse:
+    if current_account_from_session(request) is None:
+        return redirect_to_login("/dashboard/monitors/import")
+    return monitor_import_page(request)
+
+
+@app.post("/dashboard/monitors/import", response_class=HTMLResponse, response_model=None)
+async def dashboard_import_monitors(request: Request) -> HTMLResponse | RedirectResponse:
+    account = current_account_from_session(request)
+    if account is None:
+        return redirect_to_login("/dashboard/monitors/import")
+    # Bound the request before parsing, including percent-encoding overhead.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_IMPORT_BYTES * 3 + 1024:
+            raise HTTPException(413, "Import up to 64 KiB at a time.")
+        body.extend(chunk)
+    try:
+        form = parse_qs(body.decode("ascii"), max_num_fields=3, errors="strict")
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid import form.") from exc
+    require_csrf_token(request, form.get("csrf_token", [""])[0])
+    action = form.get("action", ["preview"])[0]
+    if action not in {"preview", "import"}:
+        raise HTTPException(400, "Choose preview or import.")
+    source = form.get("source", [""])[0]
+    store = storage()
+    preview = parse_monitor_import(source, {m.domain for m in store.list_monitors(account.id)})
+    if action == "preview" or preview.errors:
+        return monitor_import_page(request, source, preview)
+
+    created = len(store.import_monitors(account.id, preview.additions))
+    skipped = len(preview.rows) - created
+    message = (
+        f"Imported {created} new {'monitor' if created == 1 else 'monitors'}. "
+        f"Skipped {skipped} duplicate {'row' if skipped == 1 else 'rows'}."
+    )
+    set_flash(request, "success", message)
+    return redirect("/dashboard#monitors")
+
+
 @app.post("/dashboard/monitors")
 async def dashboard_create_monitor(request: Request) -> RedirectResponse:
     account = current_account_from_session(request)
@@ -1146,6 +1216,18 @@ def dashboard_audit_history_detail(
     return detail
 
 
+def report_share_signer() -> Signer:
+    return Signer(get_settings().session_secret, salt="client-report-link-v1",
+                  key_derivation="hmac", digest_method=hashlib.sha256)
+
+
+REPORT_PRIVACY_HEADERS = {
+    "Cache-Control": "private, no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+}
+
+
 @app.get("/dashboard/audit-history/{audit_id}/report", response_class=HTMLResponse, response_model=None)
 def saved_report(request: Request, audit_id: uuid.UUID) -> HTMLResponse | RedirectResponse:
     account = current_account_from_session(request)
@@ -1156,14 +1238,65 @@ def saved_report(request: Request, audit_id: uuid.UUID) -> HTMLResponse | Redire
     if detail is None:
         raise HTTPException(status_code=404, detail="Audit log not found.")
     previous = store.previous_domain_audit(account, audit_id=detail.id)
+    share = store.active_report_share(account.id, detail.id)
+    share_url = None
+    if share:
+        token = report_share_signer().sign(share.id).decode("ascii")
+        share_url = f"{get_settings().public_base_url.rstrip('/')}/reports/shared/{token}"
     response = render_page(
         request, name="report.html", page_title="Saved readiness report",
         page_description="Private domain readiness snapshot and action list.",
-        extra_context={**report_context(detail.audit, previous, sample=False), "audit_id": detail.id},
+        extra_context={
+            **report_context(detail.audit, previous, sample=False),
+            "audit_id": detail.id, "share": share, "share_url": share_url,
+            "share_expiry": report_date(share.expires_at) if share else None,
+        },
     )
-    response.headers["Cache-Control"] = "private, no-store"
-    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers.update(REPORT_PRIVACY_HEADERS)
     return response
+
+
+@app.post("/dashboard/audit-history/{audit_id}/share")
+async def create_client_report_link(request: Request, audit_id: uuid.UUID) -> RedirectResponse:
+    account = require_session_account(request)
+    form = await request.form()
+    require_csrf_token(request, str(form.get("csrf_token", "")))
+    if account.plan == "free":
+        raise HTTPException(status_code=403, detail="Client links require a paid plan.")
+    if not storage().create_report_share(account.id, str(audit_id)):
+        raise HTTPException(status_code=404, detail="Report unavailable.")
+    return redirect(f"/dashboard/audit-history/{audit_id}/report#client-link")
+
+
+@app.post("/dashboard/audit-history/{audit_id}/share/revoke")
+async def revoke_client_report_link(request: Request, audit_id: uuid.UUID) -> RedirectResponse:
+    account = require_session_account(request)
+    form = await request.form()
+    require_csrf_token(request, str(form.get("csrf_token", "")))
+    storage().revoke_report_share(account.id, str(audit_id), str(form.get("share_id", "")))
+    return redirect(f"/dashboard/audit-history/{audit_id}/report#client-link")
+
+
+@app.get("/reports/shared/{token}", response_class=HTMLResponse, include_in_schema=False)
+def shared_report(request: Request, token: str) -> HTMLResponse:
+    audit = None
+    if len(token) <= 128 and token.isascii():
+        try:
+            share_id = report_share_signer().unsign(token).decode("ascii")
+        except BadSignature:
+            pass
+        else:
+            audit = storage().shared_audit(share_id)
+    if audit is None:
+        return templates.TemplateResponse(
+            request=request, name="shared_report_base.html", context={},
+            status_code=404, headers=REPORT_PRIVACY_HEADERS,
+        )
+    return templates.TemplateResponse(
+        request=request, name="report.html",
+        context={**report_context(audit, None, sample=False), "shared": True},
+        headers=REPORT_PRIVACY_HEADERS,
+    )
 
 
 @app.get("/dashboard/audit-history/{audit_id}/playbook.json", response_model=None)

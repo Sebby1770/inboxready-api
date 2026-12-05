@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "shared_report_base.html" if shared else "base.html" %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/report.css') }}">
 <script defer src="{{ url_for('static', path='js/report.js') }}"></script>
@@ -8,10 +8,10 @@
 <article class="field-report" data-view="{{ 'technical' if technical else 'summary' }}">
   <header class="field-cover">
     <div class="field-intro">
-      <p class="field-overline">{{ 'Example report' if sample else 'Private report' }} <span>/</span> Email setup</p>
+      <p class="field-overline">{{ 'Client report' if shared else ('Example report' if sample else 'Private report') }} <span>/</span> Email setup</p>
       <h1>{{ audit.domain }}</h1>
       <p class="field-verdict">{{ verdict }}</p>
-      <p class="field-note">{% if sample %}This example uses fictional records. You can explore it without running a check.{% else %}This is a saved check. Only people signed in to this account can open it.{% endif %}</p>
+      <p class="field-note">{% if sample %}This example uses fictional records. You can explore it without running a check.{% elif shared %}This link opens a read-only snapshot of the email settings checked on the date below.{% else %}This is the account's private copy of this check.{% endif %}</p>
       <p class="field-date">Checked <time datetime="{{ audit.checked_at }}">{{ checked }}</time></p>
     </div>
     <div class="field-postage">
@@ -48,7 +48,7 @@
       {% endfor %}</ol>
       {% else %}<p>No recommended actions in this snapshot. If you change email providers, check the domain again.</p>{% endif %}
     </section>
-    <aside class="field-changes">
+    {% if not shared %}<aside class="field-changes">
       <p class="field-overline">Progress notes</p><h2>Since the last check</h2>
       {% if prior %}
       <p class="field-delta">{{ '%+d'|format(delta) if delta else '0' }} <small>points</small></p>
@@ -58,7 +58,7 @@
       {% endfor %}</ul>{% else %}<p>No protocol status changed.</p>{% endif %}
       {% else %}<p><strong>First saved check for this domain.</strong> Future reports will compare against this one.</p>{% endif %}
       <p class="field-footnote">A change can mean the settings changed, or that different options were used for the check.</p>
-    </aside>
+    </aside>{% endif %}
   </div>
   <section class="reader-technical field-evidence">
     <p class="field-overline">Under the hood</p><h2>Protocol findings</h2>
@@ -73,7 +73,7 @@
     {% if tasks %}<details><summary><span><b>Technical recommendations</b><small>Original findings and context</small></span></summary>
       <ul>{% for task in tasks %}<li><strong>{{ task.description }}</strong>{% if task.details %}<p>{{ task.details }}</p>{% endif %}</li>{% endfor %}</ul>
     </details>{% endif %}
-    {% if not sample %}<a class="text-link" href="/dashboard/audit-history/{{ audit_id }}.json">View audit JSON</a>{% endif %}
+    {% if not sample and not shared %}<a class="text-link" href="/dashboard/audit-history/{{ audit_id }}.json">View audit JSON</a>{% endif %}
   </section>
   <section class="field-handoff"><div>
     <p class="field-overline">Take it with you</p><h2>Share the next steps</h2>
@@ -86,6 +86,35 @@
     <button type="button" class="button button-secondary" data-print-report hidden>Print / save PDF</button>
     <span role="status" data-copy-status></span>
   </div></section>
-  <footer class="field-end">{% if sample %}<a class="text-link" href="/app">Check your own domain &rarr;</a>{% else %}<a class="text-link" href="/dashboard?domain={{ audit.domain|urlencode }}#run-audit">Prepare a recheck &rarr;</a>{% endif %}</footer>
+  {% if audit_id %}
+  <section class="field-client-link" id="client-link" aria-labelledby="client-link-heading">
+    <h2 id="client-link-heading">Client report link</h2>
+    {% if current_account.plan == 'free' %}
+      <p>Starter, Growth and Pro include a read-only link you can give a client for seven days.</p>
+      <a class="text-link" href="/dashboard?plan=starter#billing">Review Starter &rarr;</a>
+    {% elif share %}
+      <p>Anyone with this link can read this check, including its DNS evidence, until {{ share_expiry }}.</p>
+      <label for="client-report-url">Link to send</label>
+      <input id="client-report-url" type="url" value="{{ share_url }}" readonly>
+      <div class="field-link-tools">
+        <button class="button" type="button" data-copy-link hidden>Copy client link</button>
+        <a class="button button-secondary" href="{{ share_url }}" rel="noreferrer">Open client view</a>
+        <form method="post" action="/dashboard/audit-history/{{ audit_id }}/share/revoke">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="share_id" value="{{ share.id }}">
+          <button class="button button-ghost" type="submit">Revoke link</button>
+        </form>
+      </div>
+      <p role="status" data-link-status></p>
+    {% else %}
+      <p>Give your client seven days of access to this check, including its DNS evidence. Anyone with the link can read it. You can revoke access here.</p>
+      <form method="post" action="/dashboard/audit-history/{{ audit_id }}/share">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button" type="submit">Create client link</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if not shared %}<footer class="field-end">{% if sample %}<a class="text-link" href="/app">Check your own domain &rarr;</a>{% else %}<a class="text-link" href="/dashboard?domain={{ audit.domain|urlencode }}#run-audit">Prepare a recheck &rarr;</a>{% endif %}</footer>{% endif %}
 </article>
 {% endblock %}

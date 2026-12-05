@@ -265,7 +265,7 @@
         </label>
         <div class="form-actions">
           <button class="button" type="submit">Add Monitor</button>
-          <a class="button button-secondary" href="/changelog">View Release Notes</a>
+          <a class="button button-secondary" href="/dashboard/monitors/import">Import client domains</a>
         </div>
       </form>
 
@@ -297,6 +297,9 @@
             {% endif %}
           </div>
           <div class="monitor-actions">
+            {% if monitor.last_audit_id %}
+            <a class="button button-secondary button-small" href="/dashboard/audit-history/{{ monitor.last_audit_id }}/report">Latest report</a>
+            {% endif %}
             <form method="post" action="/dashboard/monitors/{{ monitor.id }}/run">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="button button-secondary button-small" type="submit">

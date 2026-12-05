@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block page_head %}
+<script defer src="{{ url_for('static', path='js/monitor-import.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', path='css/monitor-import.css') }}" />
+{% endblock %}
+{% block content %}
+<section class="section import-page">
+  <a href="/dashboard#monitors">← Domain monitors</a>
+  <header class="section-heading compact">
+    <h1>Import client domains</h1>
+    <p>Add up to {{ max_rows }} domains to your watchlist at once. Adding monitors uses zero audit units.</p>
+  </header>
+  {% if preview %}
+  <section class="panel import-preview" aria-labelledby="preview-title">
+    <h2 id="preview-title">Import preview</h2>
+    {% if preview.errors %}
+    <div role="alert"><strong>Correct the list below and preview it again.</strong>
+      <ul>{% for message in preview.errors %}<li>{{ message }}</li>{% endfor %}</ul>
+    </div>
+    {% elif not preview.additions %}
+    <p>All domains are already on your watchlist.</p>
+    {% else %}
+    <p>{{ preview.additions|length }} new · {{ preview.rows|length - preview.additions|length }} duplicate rows</p>
+    {% endif %}
+    {% if preview.rows %}
+    <div class="import-table-wrap"><table>
+      <caption class="sr-only">Domain import decisions</caption>
+      <thead><tr><th>Line</th><th>Domain</th><th>Settings</th><th>Action</th></tr></thead>
+      <tbody>{% for row in preview.rows %}
+        <tr><td>{{ row.line }}</td><td>{{ row.domain }}</td>
+          <td>{% if row.monitor %}{{ row.monitor.cadence|capitalize }}{% if row.monitor.selectors %}<small>DKIM · {{ row.monitor.selectors|join(', ') }}</small>{% endif %}{% if row.monitor.expected_providers %}<small>Providers · {{ row.monitor.expected_providers|join(', ') }}</small>{% endif %}{% else %}Keep existing settings{% endif %}</td>
+          <td>{{ row.status }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    {% if preview.additions and not preview.errors %}
+    <form method="post" action="/dashboard/monitors/import">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="source" value="{{ source }}" />
+      <button class="button" type="submit" name="action" value="import">Add {{ preview.additions|length }} {{ 'monitor' if preview.additions|length == 1 else 'monitors' }}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  <form method="post" action="/dashboard/monitors/import" class="panel audit-form stacked">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label for="domain-list">{{ 'Edit domain list' if preview else 'Domain list' }}
+      <textarea id="domain-list" name="source" rows="7" required maxlength="{{ max_import_bytes }}" placeholder="example.com&#10;example.org">{{ source }}</textarea>
+    </label>
+    <p>Paste one domain per line, or use CSV with a <code>domain</code> header. Optional columns are <code>cadence</code>, <code>selectors</code>, and <code>expected_providers</code>. Cadence defaults to weekly. Use <code>|</code> between multiple selectors or providers.</p>
+    <div class="import-file" hidden>
+      <label>Load a CSV file <input id="portfolio-file" type="file" accept=".csv,.txt,text/csv,text/plain" data-max-bytes="{{ max_import_bytes }}" /></label>
+      <span id="file-feedback" role="status"></span>
+    </div>
+    <div class="form-actions">
+      <button class="button button-secondary" type="submit" name="action" value="preview">Preview list</button>
+      <a href="{{ url_for('static', path='client-domains.csv') }}" download>Download CSV template</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

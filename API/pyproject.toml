@@ -39,6 +39,7 @@ where = ["src"]
 inboxready_api = [
   "templates/*.html",
   "static/css/*.css",
+  "static/*.csv",
   "static/js/*.js",
   "static/img/*.svg",
 ]

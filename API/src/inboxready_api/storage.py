@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -24,6 +24,7 @@ from inboxready_api.models import (
     ExportFormat,
     ExportObjectResponse,
     MonitorCadence,
+    MonitorCreateRequest,
     MonitorListResponse,
     MonitorResponse,
     PlanName,
@@ -69,6 +70,12 @@ class ApiKeyRecord:
     created_at: str
     last_used_at: str | None
     revoked_at: str | None
+
+
+@dataclass(frozen=True)
+class ReportShare:
+    id: str
+    expires_at: str
 
 
 @dataclass(frozen=True)
@@ -189,6 +196,12 @@ class Storage:
                   identifier TEXT NOT NULL,
                   units INTEGER NOT NULL,
                   created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS report_shares (
+                  audit_id TEXT PRIMARY KEY REFERENCES audit_logs(id) ON DELETE CASCADE,
+                  id TEXT NOT NULL UNIQUE,
+                  expires_at TEXT NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS support_requests (
@@ -552,6 +565,13 @@ class Storage:
                 ),
             )
 
+            if plan == "free":
+                conn.execute(
+                    "DELETE FROM report_shares WHERE audit_id IN "
+                    "(SELECT id FROM audit_logs WHERE account_id = ?)",
+                    (account_id,),
+                )
+
     def usage_response(self, account: AccountRecord) -> PlanUsageResponse:
         limit = PLAN_LIMITS[account.plan]
         used = self.count_monthly_usage(account.id)
@@ -633,6 +653,56 @@ class Storage:
                 ORDER BY previous.created_at DESC, previous.rowid DESC LIMIT 1
                 """,
                 (account.id, audit_id),
+            ).fetchone()
+        return decode_audit_response(row["response_json"]) if row else None
+
+    def active_report_share(self, account_id: str, audit_id: str) -> ReportShare | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                """SELECT s.id, s.expires_at FROM report_shares s
+                   JOIN audit_logs a ON a.id = s.audit_id
+                   WHERE a.account_id = ? AND a.id = ? AND s.expires_at > ?""",
+                (account_id, audit_id, utc_now()),
+            ).fetchone()
+        return ReportShare(**row) if row else None
+
+    def create_report_share(self, account_id: str, audit_id: str) -> bool:
+        """Keep one active link per audit. Retries preserve the original expiry."""
+        now = datetime.now(UTC)
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT INTO report_shares (audit_id, id, expires_at)
+                   SELECT a.id, ?, ? FROM audit_logs a JOIN accounts c ON c.id = a.account_id
+                   WHERE a.id = ? AND c.id = ? AND c.plan IN ('starter', 'growth', 'pro')
+                   ON CONFLICT (audit_id) DO UPDATE SET id = excluded.id, expires_at = excluded.expires_at
+                   WHERE report_shares.expires_at <= ?""",
+                (secrets.token_urlsafe(24), (now + timedelta(days=7)).isoformat(),
+                 audit_id, account_id, now.isoformat()),
+            )
+            row = conn.execute(
+                """SELECT 1 FROM report_shares s JOIN audit_logs a ON a.id = s.audit_id
+                   JOIN accounts c ON c.id = a.account_id
+                   WHERE a.id = ? AND c.id = ? AND c.plan IN ('starter', 'growth', 'pro')""",
+                (audit_id, account_id),
+            ).fetchone()
+        return row is not None
+
+    def revoke_report_share(self, account_id: str, audit_id: str, share_id: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """DELETE FROM report_shares WHERE id = ? AND audit_id IN
+                   (SELECT id FROM audit_logs WHERE id = ? AND account_id = ?)""",
+                (share_id, audit_id, account_id),
+            )
+
+    def shared_audit(self, share_id: str) -> DomainAuditResponse | None:
+        self.init_schema()
+        with self.connect() as conn:
+            row = conn.execute(
+                """SELECT a.response_json FROM report_shares s
+                   JOIN audit_logs a ON a.id = s.audit_id JOIN accounts c ON c.id = a.account_id
+                   WHERE s.id = ? AND s.expires_at > ? AND c.plan IN ('starter', 'growth', 'pro')""",
+                (share_id, utc_now()),
             ).fetchone()
         return decode_audit_response(row["response_json"]) if row else None
 
@@ -862,37 +932,40 @@ class Storage:
         expected_providers: list[str] | None = None,
         cadence: MonitorCadence = "weekly",
     ) -> MonitorRecord:
+        monitor_request = MonitorCreateRequest(
+            domain=domain, selectors=selectors or [], expected_providers=expected_providers or [], cadence=cadence,
+        )
+        created_ids = self.import_monitors(account_id, [monitor_request])
+        if not created_ids:
+            raise DuplicateMonitorError("That domain is already on this account watchlist.")
+
+        monitor = self.get_monitor(account_id=account_id, monitor_id=created_ids[0])
+        if monitor is None:
+            raise RuntimeError("Monitor creation failed.")
+        return monitor
+
+    def import_monitors(self, account_id: str, monitors: list[MonitorCreateRequest]) -> list[str]:
+        """Add the new monitors in one transaction, preserving existing configurations."""
         self.init_schema()
-        monitor_id = str(uuid.uuid4())
         now = utc_now()
+        created_ids = []
         with self.connect() as conn:
-            try:
-                conn.execute(
+            for monitor in monitors:
+                monitor_id = str(uuid.uuid4())
+                cursor = conn.execute(
                     """
                     INSERT INTO domain_monitors (
                       id, account_id, domain, selectors_json, expected_providers_json,
                       cadence, created_at, updated_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(account_id, domain) DO NOTHING
                     """,
-                    (
-                        monitor_id,
-                        account_id,
-                        domain,
-                        json.dumps(selectors or []),
-                        json.dumps(expected_providers or []),
-                        cadence,
-                        now,
-                        now,
-                    ),
+                    (monitor_id, account_id, monitor.domain, json.dumps(monitor.selectors),
+                     json.dumps(monitor.expected_providers), monitor.cadence, now, now),
                 )
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateMonitorError("That domain is already on this account watchlist.") from exc
-
-        monitor = self.get_monitor(account_id=account_id, monitor_id=monitor_id)
-        if monitor is None:
-            raise RuntimeError("Monitor creation failed.")
-        return monitor
+                if cursor.rowcount:
+                    created_ids.append(monitor_id)
+        return created_ids
 
     def list_monitors(self, account_id: str) -> list[MonitorRecord]:
         self.init_schema()

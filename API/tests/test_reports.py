@@ -1,5 +1,8 @@
 """Read-only public and private report journeys using an isolated database."""
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 import pytest
@@ -134,3 +137,85 @@ def test_reader_counts_and_actions_match_the_snapshot():
     context = report_context(future, None, sample=False)
     assert context["verdict"] == "No major setup issues stood out."
     assert "Review new setting. Ask your provider." in context["brief"]
+
+
+def test_paid_client_link_journey(store):
+    with TestClient(main.app) as owner, TestClient(main.app) as outsider, TestClient(main.app) as reader:
+        account = signup(owner, store, "agency@example.com")
+        other = signup(outsider, store, "otheragency@example.com")
+        store.update_billing(account_id=other.id, plan="pro")
+        store.log_audit(account_id=account.id, api_key_id=None, audit=example_audit(baseline=True))
+        audit_id = store.log_audit(account_id=account.id, api_key_id=None, audit=example_audit())
+        path = f"/dashboard/audit-history/{audit_id}"
+        usage_before = store.count_monthly_usage(account.id)
+        private = owner.get(path + "/report")
+        csrf = {"csrf_token": re.search(r'name="csrf-token" content="([^"]+)"', private.text)[1]}
+        other_csrf = {"csrf_token": re.search(r'name="csrf-token" content="([^"]+)"', outsider.get("/dashboard").text)[1]}
+        assert "Review Starter" in private.text
+        assert owner.post(path + "/share", data=csrf).status_code == 403
+        assert reader.post(path + "/share").status_code == 401
+        store.update_billing(account_id=account.id, plan="starter")
+        assert "Create client link" in owner.get(path + "/report").text
+        assert outsider.post(path + "/share", data=other_csrf).status_code == 404
+        assert owner.post(path + "/share").status_code == 403
+        issued = owner.post(path + "/share", data=csrf)
+        assert issued.status_code == 200
+        url = re.search(r'id="client-report-url" type="url" value="([^"]+)"', issued.text)[1]
+        assert url.startswith("http://127.0.0.1:8000/reports/shared/")
+        public = urlsplit(url).path
+        assert url in owner.post(path + "/share", data=csrf).text
+        share_id = re.search(r'name="share_id" value="([^"]+)"', issued.text)[1]
+        outsider.post(path + "/share/revoke", data={**other_csrf, "share_id": share_id})
+        assert owner.post(path + "/share/revoke", data={"share_id": share_id}).status_code == 403
+
+        for view in ("summary", "technical"):
+            page = reader.get(public, params={"view": view})
+            assert page.status_code == 200 and 'data-view="' + view + '"' in page.text
+            assert "acme.example" in page.text and "Score: 84/100" in page.text
+            assert "DMARC policy" in page.text and "DNS" in page.text
+            assert "Previous score" not in page.text and "Since the last check" not in page.text
+            assert "/dashboard" not in page.text and account.email not in page.text
+            assert audit_id not in page.text and "csrf" not in page.text
+            assert public not in page.text
+            assert page.headers["cache-control"] == "private, no-store"
+            assert page.headers["referrer-policy"] == "no-referrer"
+            assert "noindex" in page.headers["x-robots-tag"]
+        assert store.count_monthly_usage(account.id) == usage_before
+        assert reader.get(public + "x").status_code == 404
+        assert reader.get(f"/reports/shared/{share_id}").status_code == 404
+        revoked = owner.post(path + "/share/revoke", data={**csrf, "share_id": share_id})
+        assert "Create client link" in revoked.text
+        gone = reader.get(public)
+        assert gone.status_code == 404 and "acme.example" not in gone.text
+        assert "no-store" in gone.headers["cache-control"] and gone.headers["referrer-policy"] == "no-referrer"
+        assert "Score: 84/100" in owner.get(path + "/report").text
+
+
+def test_report_share_retry_expiry_downgrade_and_schema_upgrade(store):
+    account, _, _ = store.create_account(email="clientlinks@example.com", plan="growth")
+    audit_id = store.log_audit(account_id=account.id, api_key_id=None, audit=example_audit())
+    # Simulate the existing database just before the additive migration.
+    with store.connect() as conn:
+        conn.execute("DROP TABLE report_shares")
+    store.init_schema()
+    issued_after = datetime.now(UTC)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: store.create_report_share(account.id, audit_id), range(8)))
+    assert all(results)
+    share = store.active_report_share(account.id, audit_id)
+    expires_at = datetime.fromisoformat(share.expires_at)
+    assert issued_after + timedelta(days=7) <= expires_at <= datetime.now(UTC) + timedelta(days=7)
+    with store.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM report_shares").fetchone()[0] == 1
+        conn.execute("UPDATE report_shares SET expires_at = '2000-01-01T00:00:00+00:00'")
+    assert store.shared_audit(share.id) is None
+    assert store.active_report_share(account.id, audit_id) is None
+    assert store.create_report_share(account.id, audit_id)
+    replacement = store.active_report_share(account.id, audit_id)
+    assert replacement.id != share.id
+    store.revoke_report_share(account.id, audit_id, share.id)
+    assert store.shared_audit(replacement.id).domain == "acme.example"
+    store.update_billing(account_id=account.id, plan="free")
+    assert store.shared_audit(replacement.id) is None
+    store.update_billing(account_id=account.id, plan="growth")
+    assert store.shared_audit(replacement.id) is None

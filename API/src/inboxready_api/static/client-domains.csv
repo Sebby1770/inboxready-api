@@ -1,0 +1,3 @@
+domain,cadence,selectors,expected_providers
+example.com,weekly,selector1|selector2,Microsoft 365
+example.org,monthly,google,Google Workspace

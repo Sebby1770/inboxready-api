@@ -18,7 +18,15 @@ Open http://127.0.0.1:8000. Run `python -m pytest -q` from the same directory.
 
 For a sales demo, open `/reports/example` without running a live check. To test
 private reports, run two dashboard audits of the same domain, open the second
-report and compare it to the first. Share the brief or a PDF, not the private URL.
+report and compare it to the first. Free accounts can give clients a brief or
+PDF. On a paid plan, use **Create client link** on a saved report and copy the
+URL. A recipient can read that snapshot and its DNS evidence for seven days.
+Revoke the link on the same report. Moving the account to Free invalidates its
+links. Link visits use the saved data and spend zero audit units.
+
+Set `INBOXREADY_PUBLIC_BASE_URL` to the customer-facing origin so copied URLs
+open the correct host. Treat the path under `/reports/shared/` as a credential
+when configuring proxy, CDN and web server access logs.
 
 ## Deploy the current application
 

@@ -16,6 +16,8 @@ It checks MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, and BIMI, detects likely sendi
 - SQLite-backed launch accounts, usage metering, rate limits, and audit history
 - Audit history CSV exports, full saved-audit JSON detail views, and customer-ready playbook reports
 - Account-level domain monitors with run-now checks and last-known status
+- Client portfolio import with a CSV preview that flags invalid domains and skips duplicates before they reach the watchlist
+- Expiring client links for saved reports on paid plans, with revocation from the report page
 - API-key listing and revocation for credential hygiene
 - Stripe Checkout, Billing Portal, and webhook routes for paid plans
 - Product release notes in [`CHANGELOG.md`](./CHANGELOG.md) and at `/changelog`

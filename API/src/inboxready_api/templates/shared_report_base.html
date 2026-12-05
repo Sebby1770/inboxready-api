@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>{{ audit.domain if audit else 'Link unavailable' }} · InboxReady report</title>
+    <link rel="stylesheet" href="/static/css/site.css">
+    <link rel="stylesheet" href="/static/css/launch.css">
+    {% block page_head %}{% endblock %}
+  </head>
+  <body>
+    <main>
+      {% block content %}
+      <section class="section">
+        <h1>This report link is unavailable.</h1>
+        <p>Ask the person who sent it for a fresh link.</p>
+      </section>
+      {% endblock %}
+    </main>
+  </body>
+</html>

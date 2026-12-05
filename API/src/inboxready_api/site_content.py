@@ -160,7 +160,7 @@ PRICING_TIERS = [
     {
         "name": "Starter", "price": "$49", "period": "/month", "audience": "For your first integration",
         "description": "Bring domain readiness into your product.",
-        "features": ["2,500 audits each month", "60 audit units per minute", "All 7 protocol checks", "API keys, saved history and batch audits"],
+        "features": ["2,500 audits each month", "60 audit units per minute", "All 7 protocol checks", "API keys, saved history and batch audits", "Revocable seven-day client report links"],
         "cta": "Start with Starter", "featured": False,
     },
     {

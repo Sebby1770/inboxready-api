@@ -1,0 +1,13 @@
+.import-page { max-width: 58rem; margin-inline: auto; }
+.import-page .section-heading { margin-block: 1.5rem; }
+.import-page h1 { font: 500 clamp(2.2rem, 5vw, 3.8rem)/1.1 Georgia, serif; }
+.import-page .panel { padding: clamp(1.1rem, 3vw, 2rem); margin-bottom: 1.25rem; }
+.import-page .form-actions { align-items: center; }
+.import-page p, .import-page li { line-height: 1.6; }
+.import-preview [role="alert"] { border-left: .2rem solid #a1501c; padding-left: 1rem; }
+.import-table-wrap { max-height: 22rem; overflow: auto; margin: 1rem 0; }
+.import-preview table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.import-preview td, .import-preview th { padding: .6rem; border-bottom: 1px solid var(--line-strong); text-align: left; overflow-wrap: anywhere; }
+.import-preview small { display: block; }
+.import-preview th { background: #edf2e7; position: sticky; top: 0; }
+.import-file[hidden] { display: none; }
